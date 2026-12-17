@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Gestión · R.N. Ledesma</title>
+<style>
+:root{color-scheme:light;--ink:#14213d;--mute:#5b6b85;--line:#d3deec;--navy:#0c4a8c;--blue:#3d66a3;--bad:#c8371e}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:linear-gradient(180deg,#5786bf 0%,#3d66a3 100%)}
+.box{background:#fff;border-radius:16px;padding:30px 26px;width:100%;max-width:400px;box-shadow:0 12px 40px #0003;text-align:center}
+h1{margin:0;font-size:26px;letter-spacing:.02em}h1 span{color:var(--blue)}
+.sub{color:var(--mute);margin:4px 0 22px;font-size:14px}
+form{display:grid;gap:10px;text-align:left}
+label{font-size:13px;color:var(--mute)}
+input{font:inherit;width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+input:focus,button:focus-visible,a:focus-visible{outline:3px solid #8ccbea;outline-offset:1px}
+button,.app{font:inherit;font-weight:700;min-height:50px;border:0;border-radius:10px;cursor:pointer;background:var(--navy);color:#fff;text-decoration:none;display:flex;align-items:center;justify-content:center}
+.app+.app{margin-top:10px}.app.b{background:var(--blue)}
+.link{background:none;color:var(--mute);font-weight:500;min-height:36px;margin-top:14px;text-decoration:underline;font-size:14px;width:100%}
+#msg{min-height:1.4em;margin:10px 0 0;font-weight:600;color:var(--bad)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main class="box">
+ <h1>R.N. LEDESMA <span>GESTIÓN</span></h1>
+ <p class="sub">Calidad y Servicio en Salud · Acceso equipo</p>
+
+ <form id="login" hidden>
+  <div><label for="mail">Mail</label><input id="mail" type="email" autocomplete="username" required></div>
+  <div><label for="pass">Contraseña</label><input id="pass" type="password" autocomplete="current-password" required></div>
+  <button id="go">Entrar</button>
+ </form>
+
+ <section id="apps" hidden>
+  <p class="sub" id="hola" style="margin-top:-8px"></p>
+  <div id="lista"></div>
+  <button type="button" class="link" id="salir">Salir</button>
+ </section>
+
+ <form id="nueva" hidden>
+  <p class="sub" style="margin:0 0 6px;text-align:center">Elegí tu contraseña nueva (mínimo 8 caracteres).</p>
+  <input id="n1" type="password" autocomplete="new-password" placeholder="Contraseña nueva" aria-label="Contraseña nueva">
+  <input id="n2" type="password" autocomplete="new-password" placeholder="Repetila" aria-label="Repetir contraseña nueva">
+  <button>Guardar</button>
+ </form>
+
+ <button type="button" class="link" id="olvide" hidden>Olvidé mi contraseña</button>
+ <p id="msg" role="status">Cargando…</p>
+</main>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script>
+(async()=>{
+const $=id=>document.getElementById(id),C=window.RNL_CONFIG;
+const APPS={mobility:{t:'Gestión División Mobility',u:'mobility/'},comex:{t:'Cuadro Comex',u:'comex/',c:'b'}};
+const msg=t=>$('msg').textContent=t;
+let sb;try{sb=supabase.createClient(C.url,C.anonKey)}catch(e){msg('No se pudo conectar. Recargá la página.');return}
+const q=new URLSearchParams(location.search);
+
+async function mostrar(){
+ const {data:{session}}=await sb.auth.getSession();
+ if(!session){$('login').hidden=false;$('olvide').hidden=false;$('apps').hidden=true;msg(q.get('sinpermiso')?'':'');setTimeout(()=>$('mail').focus(),50);return}
+ $('login').hidden=true;$('olvide').hidden=true;
+ const {data,error}=await sb.from('permisos').select('app,nombre').eq('user_id',session.user.id);
+ if(error){msg('No se pudieron leer tus permisos.');return}
+ const l=$('lista');l.textContent='';
+ data.filter(p=>APPS[p.app]).forEach(p=>{const a=document.createElement('a');a.className='app '+(APPS[p.app].c||'');a.href=APPS[p.app].u;a.textContent=APPS[p.app].t;l.appendChild(a)});
+ const nom=(data[0]&&data[0].nombre)||session.user.email;$('hola').textContent='Hola, '+nom;
+ $('apps').hidden=false;
+ msg(q.get('sinpermiso')?'No tenés acceso a esa aplicación.':data.length?'':'Todavía no tenés aplicaciones asignadas. Pedíselo a Emiliano.');
+ const v=q.get('volver');if(v&&v.startsWith('/')&&!v.startsWith('//')&&data.length&&!q.get('sinpermiso'))location.href=v;
+}
+
+let fails=0,until=0;
+$('login').onsubmit=async ev=>{ev.preventDefault();if(Date.now()<until){msg('Demasiados intentos. Esperá unos segundos.');return}
+ msg('Entrando…');$('go').disabled=true;
+ const {error}=await sb.auth.signInWithPassword({email:$('mail').value.trim(),password:$('pass').value});
+ $('go').disabled=false;
+ if(error){fails++;if(fails>=5){until=Date.now()+30000;fails=0}msg('Mail o contraseña incorrectos.');$('pass').value='';return}
+ $('pass').value='';msg('');mostrar()};
+$('salir').onclick=async()=>{await sb.auth.signOut();history.replaceState(null,'',location.pathname);mostrar()};
+$('olvide').onclick=async()=>{const m=$('mail').value.trim();if(!m){msg('Escribí tu mail arriba y tocá de nuevo.');return}
+ await sb.auth.resetPasswordForEmail(m,{redirectTo:location.origin+location.pathname});msg('Si el mail está registrado, te llegó un enlace para elegir contraseña nueva.');$('msg').style.color='#1f7a4d'};
+sb.auth.onAuthStateChange(ev=>{if(ev==='PASSWORD_RECOVERY'){$('login').hidden=true;$('apps').hidden=true;$('olvide').hidden=true;$('nueva').hidden=false;msg('')}});
+$('nueva').onsubmit=async ev=>{ev.preventDefault();const a=$('n1').value;if(a.length<8){msg('Mínimo 8 caracteres.');return}if(a!==$('n2').value){msg('No coinciden.');return}
+ const {error}=await sb.auth.updateUser({password:a});if(error){msg('No se pudo guardar: '+error.message);return}$('nueva').hidden=true;msg('');mostrar()};
+mostrar();
+})();
+</script>
+</body>
+</html>
