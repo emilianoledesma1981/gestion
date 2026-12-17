@@ -40,10 +40,10 @@ $('go').onclick=async()=>{
  const rows=J.docs.filter(d=>duenoDe.has(d.app)).map(d=>{const s=d.path.split('/');return {app:d.app,path:d.path,col:s.slice(0,-1).join('/'),id:s[s.length-1],data:d.data,updated_at:new Date().toISOString()}});
  log('Documentos a importar: '+rows.length);
  let ok=0;
- for(let i=0;i<rows.length;i+=50){
-  const lote=rows.slice(i,i+50);
+ for(let i=0;i<rows.length;i+=5){
+  const lote=rows.slice(i,i+5);
   const {error}=await sb.from('docs').upsert(lote);
-  if(error){log('Error en el lote '+(i/50+1)+': '+error.message);$('go').disabled=false;return}
+  if(error){log('Error en el lote '+(i/5+1)+': '+error.message);$('go').disabled=false;return}
   ok+=lote.length;log('Importados '+ok+' de '+rows.length);
  }
  const por={};rows.forEach(r=>{por[r.app]=(por[r.app]||0)+1});
