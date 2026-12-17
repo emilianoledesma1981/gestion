@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Importar datos · Gestión R.N. Ledesma</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;font:16px/1.5 system-ui,sans-serif;color:#14213d;background:#eef3f9}
+.box{background:#fff;border-radius:14px;padding:26px;max-width:520px;width:100%;box-shadow:0 8px 30px #0002}
+h1{margin:0 0 6px;font-size:22px}p{margin:0 0 14px}
+input,button{font:inherit;min-height:46px}button{background:#0c4a8c;color:#fff;border:0;border-radius:10px;padding:0 18px;font-weight:700;cursor:pointer}
+button:disabled{opacity:.5}#log{white-space:pre-wrap;font-size:14px;margin-top:14px;color:#334}
+</style>
+</head>
+<body>
+<main class="box">
+ <h1>Importar datos</h1>
+ <p>Elegí el archivo de migración que te pasó Claude (termina en <b>.json</b>) y tocá Importar. Solo funciona con la cuenta del dueño.</p>
+ <input id="f" type="file" accept=".json,application/json"><br><br>
+ <button id="go" disabled>Importar</button> <a href="/" style="margin-left:10px">Volver</a>
+ <div id="log" role="status"></div>
+</main>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script>
+(async()=>{
+const $=id=>document.getElementById(id),log=t=>$('log').textContent+=t+'\n';
+const sb=supabase.createClient(RNL_CONFIG.url,RNL_CONFIG.anonKey);
+const {data:{session}}=await sb.auth.getSession();
+if(!session){location.href='/?volver=/importar.html';return}
+const {data:perm}=await sb.from('permisos').select('app,rol').eq('user_id',session.user.id);
+const duenoDe=new Set((perm||[]).filter(p=>p.rol==='dueno').map(p=>p.app));
+if(!duenoDe.size){log('Esta pantalla es solo para el dueño.');return}
+$('f').onchange=()=>{$('go').disabled=!$('f').files.length};
+$('go').onclick=async()=>{
+ $('go').disabled=true;$('log').textContent='';
+ let J;try{J=JSON.parse(await $('f').files[0].text())}catch(e){log('El archivo no es válido.');$('go').disabled=false;return}
+ if(!J||J.formato!=='rnl-migracion-1'||!Array.isArray(J.docs)){log('Este no es un archivo de migración.');$('go').disabled=false;return}
+ const rows=J.docs.filter(d=>duenoDe.has(d.app)).map(d=>{const s=d.path.split('/');return {app:d.app,path:d.path,col:s.slice(0,-1).join('/'),id:s[s.length-1],data:d.data,updated_at:new Date().toISOString()}});
+ log('Documentos a importar: '+rows.length);
+ let ok=0;
+ for(let i=0;i<rows.length;i+=50){
+  const lote=rows.slice(i,i+50);
+  const {error}=await sb.from('docs').upsert(lote);
+  if(error){log('Error en el lote '+(i/50+1)+': '+error.message);$('go').disabled=false;return}
+  ok+=lote.length;log('Importados '+ok+' de '+rows.length);
+ }
+ const por={};rows.forEach(r=>{por[r.app]=(por[r.app]||0)+1});
+ log('\nListo ✔ '+Object.entries(por).map(([a,n])=>a+': '+n).join(' · '));
+};
+})();
+</script>
+</body>
+</html>

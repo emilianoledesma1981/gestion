@@ -84,10 +84,11 @@ $('login').onsubmit=async ev=>{ev.preventDefault();if(Date.now()<until){msg('Dem
 $('salir').onclick=async()=>{await sb.auth.signOut();history.replaceState(null,'',location.pathname);mostrar()};
 $('olvide').onclick=async()=>{const m=$('mail').value.trim();if(!m){msg('Escribí tu mail arriba y tocá de nuevo.');return}
  await sb.auth.resetPasswordForEmail(m,{redirectTo:location.origin+location.pathname});msg('Si el mail está registrado, te llegó un enlace para elegir contraseña nueva.');$('msg').style.color='#1f7a4d'};
-sb.auth.onAuthStateChange(ev=>{if(ev==='PASSWORD_RECOVERY'){$('login').hidden=true;$('apps').hidden=true;$('olvide').hidden=true;$('nueva').hidden=false;msg('')}});
+const invite=/type=(invite|recovery)/.test(location.hash);
+sb.auth.onAuthStateChange(ev=>{if(ev==='PASSWORD_RECOVERY'||(invite&&ev==='SIGNED_IN')){$('login').hidden=true;$('apps').hidden=true;$('olvide').hidden=true;$('nueva').hidden=false;msg('')}});
 $('nueva').onsubmit=async ev=>{ev.preventDefault();const a=$('n1').value;if(a.length<8){msg('Mínimo 8 caracteres.');return}if(a!==$('n2').value){msg('No coinciden.');return}
  const {error}=await sb.auth.updateUser({password:a});if(error){msg('No se pudo guardar: '+error.message);return}$('nueva').hidden=true;msg('');mostrar()};
-mostrar();
+if(!invite)mostrar();
 })();
 </script>
 </body>
