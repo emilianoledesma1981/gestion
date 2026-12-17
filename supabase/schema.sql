@@ -65,3 +65,9 @@ create policy docs_borrar on public.docs for delete using (
 do $$ begin
   alter publication supabase_realtime add table public.docs;
 exception when duplicate_object then null; end $$;
+
+-- Acceso de la API (el proyecto no da acceso automático a tablas nuevas)
+grant usage on schema public to authenticated;
+grant select on public.permisos to authenticated;
+grant select, insert, update, delete on public.docs to authenticated;
+grant execute on function public.mi_rol(text), public.solo_dueno(text,text), public.lectura_dueno(text,text) to authenticated;
