@@ -1,10 +1,10 @@
 -- RNLedesma Gestión — base de datos (pegar entera en Supabase > SQL Editor > Run)
 
--- Quién entra a qué app. rol: 'dueno' (todo), 'equipo' (usa y carga), 'lectura' (solo mira)
+-- Quién entra a qué app. rol: 'dueno' (Gestión: todo), 'admin' (Administración), 'ventas' (Ventas)
 create table if not exists public.permisos (
   user_id uuid not null references auth.users(id) on delete cascade,
   app text not null check (app in ('mobility','comex')),
-  rol text not null default 'equipo' check (rol in ('dueno','equipo','lectura')),
+  rol text not null default 'ventas' check (rol in ('dueno','admin','ventas')),
   nombre text,
   primary key (user_id, app)
 );
@@ -31,7 +31,7 @@ create or replace function public.solo_dueno(a text, p text) returns boolean
 language sql immutable as $$
   select p like 'sistema/%'
       or (a = 'comex' and (p like 'finanzas/%' or p like 'acceso/%'))
-      or (a = 'mobility' and p like 'config/%')
+      or (a = 'mobility' and (p like 'config/%' or p like 'compras/%' or p like 'proveedores/%' or p like 'ventasCarga/%'))
 $$;
 -- Partes que solo puede LEER el dueño
 create or replace function public.lectura_dueno(a text, p text) returns boolean
@@ -51,15 +51,15 @@ create policy docs_leer on public.docs for select using (
 
 drop policy if exists docs_crear on public.docs;
 create policy docs_crear on public.docs for insert with check (
-  public.mi_rol(app) = 'dueno' or (public.mi_rol(app) = 'equipo' and not public.solo_dueno(app, path)));
+  public.mi_rol(app) = 'dueno' or (public.mi_rol(app) in ('admin','ventas') and not public.solo_dueno(app, path)));
 
 drop policy if exists docs_cambiar on public.docs;
 create policy docs_cambiar on public.docs for update using (
-  public.mi_rol(app) = 'dueno' or (public.mi_rol(app) = 'equipo' and not public.solo_dueno(app, path)));
+  public.mi_rol(app) = 'dueno' or (public.mi_rol(app) in ('admin','ventas') and not public.solo_dueno(app, path)));
 
 drop policy if exists docs_borrar on public.docs;
 create policy docs_borrar on public.docs for delete using (
-  public.mi_rol(app) = 'dueno' or (public.mi_rol(app) = 'equipo' and not public.solo_dueno(app, path)));
+  public.mi_rol(app) = 'dueno' or (public.mi_rol(app) in ('admin','ventas') and not public.solo_dueno(app, path)));
 
 -- Cambios en vivo entre pantallas
 do $$ begin

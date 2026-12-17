@@ -138,7 +138,8 @@
     async id() { return (await ctx()).user.id; },
     async isOwner() { return (await ctx()).rol === 'dueno'; },
     async canEdit() { return (await ctx()).rol === 'dueno'; },
-    async can(what) { const c = await ctx(); return what === 'data.write' ? c.rol !== 'lectura' : null; },
+    async can(what) { const c = await ctx(); return what === 'data.write' ? true : null; },
+    async rol() { return (await ctx()).rol; },
     async name() { const u = (await ctx()).user; return (u.user_metadata && u.user_metadata.nombre) || u.email; },
   });
 

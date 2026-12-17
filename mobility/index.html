@@ -133,10 +133,12 @@ const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth
 const MES=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
 let D=null,db=null,tab='stock';
 const S={adj:{},ordenes:{},cotiz:{},clientes:{},cfg:{},sec:{},vup:{},compras:{},prov:{},vfac:{},lp:{}};
-let owner=false,unlocked=false,readOnly=false,lvl='';try{lvl=sessionStorage.getItem('dm-lvl')||''}catch(e){}
+let owner=false,unlocked=false,readOnly=false,rol='',lvl='';try{lvl=sessionStorage.getItem('dm-lvl')||''}catch(e){}
 const TABN={stock:'Stock',ventas:'Ventas',faltantes:'Faltantes',lista:'Lista de precios',docs:'Cotizaciones',compras:'Compras',stats:'Estadísticas',clientes:'Clientes (en Ventas)',ajustes:'Ajustes'};
 const prot=()=>['stats','ajustes'];
 const isAdm=()=>owner||lvl==='admin';
+const canPrice=()=>isAdm()||rol==='ventas'||rol==='admin';
+const oculta=t=>rol==='ventas'&&['stats','ajustes'].includes(t);
 const canSee=t=>isAdm()||(t==='stats'&&lvl==='equipo')||!prot().includes(t);
 async function sha(x){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(x));return [...new Uint8Array(b)].map(v=>v.toString(16).padStart(2,'0')).join('')}
 const ui={q:'',fam:'',marca:'',low:false,page:0,anio:'2026',fq:true,doc:null,cq:'',cli:null,lm:'ARS',vf:null,vall:{},vcol:{},sc:{},pk:{prod:'',med:''},lp:null,led:false,lb:{alc:'todos',val:'',lista:'todas',tipo:'pct',monto:''},fdet:null,svista:'tabla',vvista:'factura',vst:{},kst:{},kcol:{},vcolh:{},fac:null,cmp:null,prv:null,cvista:'factura'};
@@ -546,8 +548,8 @@ function vLista(){
  ui._lvis=L;
  const usdMode=ui.lm==='USD',f=v=>v==null?'—':usdMode?usd(v):pes(v),ed=ui.led;
  const cell=(p,l)=>{const v=priceList(p,l),ov=l==='d'?(S.adj[p.id]||{}).usd!=null:p[LKEY[l]]!=null;return ed?`<td class="n"><input class="q" style="width:${usdMode?100:130}px${ov?';border-color:var(--brand);font-weight:700':''}" type="number" step="0.01" data-lpe="${p.id}|${l}" value="${v==null?'':usdMode?Math.round(v*100)/100:Math.round(v*cot())}" aria-label="Precio ${LISTAS[l][0]}"></td>`:`<td class="n">${l==='p40'?'<b>'+f(v)+'</b>':f(v)}</td>`};
- return `<div class="bar" style="justify-content:space-between;align-items:center;margin:0"><h1>Lista de precios DM 2026</h1>${isAdm()?`<button class="btn ${ed?'':'sec'}" data-act="ledT">${ed?'Terminar edición':'Editar lista de precios'}</button>`:''}</div><p class="sub">Precios sin IVA. ${usdMode?'En dólares.':'En pesos, al dólar de '+ars(cot())+' (se cambia en Ajustes).'} ${fmt(all.length)} artículos con precio.</p>
- ${isAdm()?'':'<!--'}<div class="bar"><label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Cargar bases de precios de sillas<input type="file" id="lpF" multiple accept=".xlsx,.xls,.csv" style="position:absolute;opacity:0;width:1px;height:1px"></label><span id="lpSt" class="note"></span></div>${isAdm()?'':'-->'}
+ return `<div class="bar" style="justify-content:space-between;align-items:center;margin:0"><h1>Lista de precios DM 2026</h1>${canPrice()?`<button class="btn ${ed?'':'sec'}" data-act="ledT">${ed?'Terminar edición':'Editar lista de precios'}</button>`:''}</div><p class="sub">Precios sin IVA. ${usdMode?'En dólares.':'En pesos, al dólar de '+ars(cot())+' (se cambia en Ajustes).'} ${fmt(all.length)} artículos con precio.</p>
+ ${canPrice()?'':'<!--'}<div class="bar"><label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Cargar bases de precios de sillas<input type="file" id="lpF" multiple accept=".xlsx,.xls,.csv" style="position:absolute;opacity:0;width:1px;height:1px"></label><span id="lpSt" class="note"></span></div>${isAdm()?'':'-->'}
  ${ui.lp?lpPanel():''}
  ${ed?ledPanel(all,L):''}
  ${Object.values(S.lp).filter(x=>x.info).length?`<p class="note">Bases cargadas: ${Object.values(S.lp).filter(x=>x.info).map(x=>`${esc(x.info.archivo)} (${x.info.filas} precios de ${esc(x.info.marca||'varias marcas')}, el ${esc(x.info.fecha.split('-').reverse().join('/'))}) <button class="btn del" data-lpdel="${esc(x.info.id)}">Quitar</button>`).join(' · ')}</p>`:''}
@@ -656,9 +658,11 @@ ${owner?`<h2 style="margin-top:18px">Contraseñas</h2><p class="note">Vos, con t
 const VIEWS={stats:()=>vVentasStats(''),stock:vStock,ventas:vVentas,faltantes:vFalt,lista:vLista,docs:vDocs,compras:vCompras,ajustes:vAjustes};
 function render(){
  if(!D)return;
+ if(oculta(tab))tab='stock';
  const f=document.activeElement&&document.activeElement.id,pos=f&&document.activeElement.selectionStart;
- $('#main').innerHTML=(readOnly?'<div class="card" style="border-color:var(--warn);background:var(--warnbg);margin-bottom:14px"><b>Solo lectura.</b> Podés mirar todo, pero lo que cargues (cotizaciones, ventas, stock, clientes) no se guarda. Para trabajar, pedile a Emiliano permiso para editar.</div>':'')+(canSee(tab)?VIEWS[tab]():vLock());
- document.querySelectorAll('#tabs button').forEach(b=>{const l=!canSee(b.dataset.t);b.textContent=TABN[b.dataset.t]+(l?' · con clave':'')});
+ $('#main').innerHTML=(readOnly?'<div class="card" style="border-color:var(--warn);background:var(--warnbg);margin-bottom:14px"><b>Solo lectura.</b> Podés mirar todo, pero lo que cargues (cotizaciones, ventas, stock, clientes) no se guarda. Para trabajar, pedile a Emiliano permiso para editar.</div>':'')+(tab==='compras'&&!owner?'<div class="card" style="margin-bottom:14px"><b>Solo consulta.</b> Los ingresos de compras y proveedores los carga Emiliano.</div>':'')+(canSee(tab)?VIEWS[tab]():vLock());
+ if(tab==='compras'&&!owner)document.querySelectorAll('#main form button[type=submit],#main input[type=file]').forEach(x=>x.disabled=true);
+ document.querySelectorAll('#tabs button').forEach(b=>{b.hidden=oculta(b.dataset.t);const l=!canSee(b.dataset.t);b.textContent=TABN[b.dataset.t]+(l?' · con clave':'')});
  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
  if(f&&document.getElementById(f)){const e=document.getElementById(f);e.focus();try{e.setSelectionRange(pos,pos)}catch(_){}}
 }
@@ -825,7 +829,7 @@ main.addEventListener('click',async e=>{const tr=e.target.closest('tr.opr');if(t
  $('#sync').textContent='Conectando el guardado…';render();
  const t=setTimeout(()=>{$('#sync').textContent='Sin guardado: los cambios no quedan registrados'},10000);
  try{db=window.claude&&await window.claude.use('db')}catch(e){db=null}
- try{const u=await window.claude.use('user');owner=!!(u&&await u.isOwner());if(u&&!owner){const w=await u.can('data.write');if(w===false){readOnly=true}}}catch(e){owner=false}
+ try{const u=await window.claude.use('user');owner=!!(u&&await u.isOwner());try{rol=u&&u.rol?await u.rol():''}catch(_){rol=''}if(u&&!owner){const w=await u.can('data.write');if(w===false){readOnly=true}}}catch(e){owner=false}
  render();
  if(!db){clearTimeout(t);$('#sync').textContent='Sin guardado: los cambios no quedan registrados';return}
  const sub=(col,target,cb)=>db.collection(col).onSnapshot(s=>{clearTimeout(t);for(const k of Object.keys(target))delete target[k];s.docs.forEach(x=>target[x.id]=Object.assign({},x.data()));$('#sync').textContent='Cambios guardados automáticamente';cb&&cb();render()},err=>{$('#sync').textContent='No se pudo leer lo guardado'});
