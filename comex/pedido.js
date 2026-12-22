@@ -170,9 +170,6 @@ function render(){
   box.innerHTML=`
   ${TPL?'':`<div class="msg"><b>Falta la plantilla de Tango.</b> En Tango: Ventas › Pedidos › Pedidos, elegí un perfil, después <b>Apertura › Excel › Exportar</b>, "Sin datos", "Utilizar lista desplegable", dejá los campos como vienen y exportá. Ese archivo cargalo acá con el botón de abajo (una sola vez; repetilo cuando haya clientes o artículos nuevos).</div>`}
   <div class="cons"><div class="grp" style="margin-top:0"><h2>Nuevo pedido</h2><span class="mute">Elegí el cliente y los productos. El precio lo pone Tango con la lista del cliente.</span></div>
-   <div class="dicbox"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button type="button" id="pcMic">🎤 Dictar</button><span class="mute" style="font-size:13px">Ej.: "cliente Kinen Sergio, diez andadores 965 bordó con 5 por ciento, cuatro guantes estériles 7 y medio, 10 por ciento sobre el total"</span></div>
-    <textarea id="pcDic" rows="2" placeholder="Lo que dictes aparece acá (también podés escribirlo o pegarlo)">${esc(cur.dicTxt||'')}</textarea>
-    <div class="acts" style="margin-top:6px"><button type="button" id="pcDicGo">Armar renglones</button></div>${htmlDictado()}</div>
    <div class="fin-grid">
     <label class="fin-f" style="grid-column:span 2"><span>Cliente (escribí código o nombre)</span><input id="pcCli" list="pcCliL" autocomplete="off" value="${esc(cur.cliTxt)}"></label>
     <label class="fin-f"><span>Fecha</span><input id="pcFecha" type="date" value="${esc(cur.fecha)}"></label>
