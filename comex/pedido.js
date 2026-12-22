@@ -9,7 +9,7 @@ const CH=180000;
 const BON=[0,3,5,7,10,15,20,25],BONG=[0,10,15,20,50];
 const bonTot=(b,g)=>Math.round((1-(1-(+b||0)/100)*(1-(+g||0)/100))*10000)/100;
 const selB=(arr,v,attr)=>`<select ${attr} style="min-height:36px;padding:4px 6px">${arr.map(x=>`<option value="${x}"${+v===x?' selected':''}>${x?x+'%':'Sin desc.'}</option>`).join('')}</select>`;
-let DB=null,TPL=null,CLI=[],ART=[],PED=[],cur=null,unsub=null,iniciado=false,listo=false;
+let DB=null,TPL=null,CLI=[],ARTL=[],ART=[],PED=[],cur=null,unsub=null,iniciado=false,listo=false;
 
 const lib=(src,g)=>window[g]?Promise.resolve(window[g]):new Promise((ok,ko)=>{const s=document.createElement('script');s.src=src;s.onload=()=>ok(window[g]);s.onerror=ko;document.head.appendChild(s)});
 const XL=()=>lib('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js','XLSX');
@@ -54,6 +54,25 @@ async function guardarClientes(file){
   await DB.doc('sistema/clientes').set({fuente:file.name,cargado:new Date().toLocaleDateString('es-AR'),items});
   CLI=items;armarListas();return items.length;
 }
+// ---- lista de artículos con descripción (opcional, se guarda en partes) ----
+async function guardarArticulos(file){
+  const X=await XL();const wb=X.read(await file.arrayBuffer(),{type:'array'});let best=null;
+  wb.SheetNames.forEach(n=>{if(best)return;const a=X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,defval:''});
+    for(let r=0;r<Math.min(20,a.length);r++){const h=(a[r]||[]).map(norm);
+      let ic=h.findIndex(x=>x==='codigo'||x==='codigo de articulo');if(ic<0)ic=h.findIndex(x=>/^cod/.test(x)&&!/barra|sinon|famil|tipo|base|agrup|unidad|deposito|iva|alicuota|proveedor/.test(x));
+      const id=h.findIndex(x=>/^descrip/.test(x)&&!/adic/.test(x)),ia=h.findIndex(x=>/adic/.test(x));
+      if(ic>=0&&id>=0){best={a,r,ic,id,ia};break}}});
+  if(!best)throw new Error('No encontré las columnas de código y descripción del artículo.');
+  const items=best.a.slice(best.r+1).map(r=>[String(r[best.ic]).trim(),String(r[best.id]).trim(),best.ia>=0?String(r[best.ia]).trim():'']).filter(x=>x[0]);
+  const gen=Date.now().toString(36),N=2500,parts=Math.ceil(items.length/N);
+  for(let i=0;i<parts;i++)await DB.doc(`sistema/articulos_${gen}_${i}`).set({items:items.slice(i*N,(i+1)*N)});
+  let old=null;try{const s=await DB.doc('sistema/articulos').get();if(ex(s))old=s.data()}catch(e){}
+  await DB.doc('sistema/articulos').set({gen,parts,n:items.length,fuente:file.name,cargado:new Date().toLocaleDateString('es-AR')});
+  if(old&&old.gen!==gen)for(let i=0;i<old.parts;i++){try{await DB.doc(`sistema/articulos_${old.gen}_${i}`).delete()}catch(e){}}
+  ARTL=items;armarListas();return items.length;
+}
+async function cargarArticulos(){try{const s=await DB.doc('sistema/articulos').get();if(!ex(s))return;const m=s.data();let it=[];
+  for(let i=0;i<m.parts;i++){const c=await DB.doc(`sistema/articulos_${m.gen}_${i}`).get();if(ex(c))it=it.concat(c.data().items||[])}ARTL=it}catch(e){}}
 async function cargarClientes(){try{const s=await DB.doc('sistema/clientes').get();if(ex(s))CLI=s.data().items||[]}catch(e){}}
 
 // ---- listas para elegir ----
@@ -63,10 +82,13 @@ function armarListas(){
   const cods=TPL?TPL.listas.cli:CLI.map(x=>x[0]);
   OPC_CLI=cods.map(c=>({c,t:nom.get(c)?`${c} · ${nom.get(c)}`:c}));
   MAPA_DESC={};try{(window.COMEX_DB?.()?.lineas||[]).forEach(l=>l.items.forEach(it=>{if(it.c&&!MAPA_DESC[it.c])MAPA_DESC[it.c]=[it.d,it.a].filter(Boolean).join(' · ')}))}catch(e){}
-  const arts=TPL?TPL.listas.art:Object.keys(MAPA_DESC);
-  OPC_ART=arts.map(c=>({c,t:MAPA_DESC[c]?`${c} · ${MAPA_DESC[c]}`:c}));
+  ARTL.forEach(x=>{const t=[x[1],x[2]].filter(Boolean).join(' · ');if(t)MAPA_DESC[x[0]]=t});
+  const arts=TPL?TPL.listas.art:(ARTL.length?ARTL.map(x=>x[0]):Object.keys(MAPA_DESC));
+  const AD=new Map(ARTL.map(x=>[x[0],x]));
+  OPC_ART=arts.map(c=>{const x=AD.get(c);let d='',a='';if(x){d=x[1];a=x[2]}else if(MAPA_DESC[c]){[d,a]=MAPA_DESC[c].split(' · ')}
+    return {c,d:d||'',a:a||'',t:[c,d,a].filter(Boolean).join(' · '),k:norm(c+' '+(d||'')+' '+(a||''))}});
   const dl=(id,arr)=>{const e=$(id);if(e)e.innerHTML=arr.map(o=>`<option value="${esc(o.t)}">`).join('')};
-  dl('pcCliL',OPC_CLI);dl('pcArtL',OPC_ART);
+  dl('pcCliL',OPC_CLI);
 }
 const elegido=(arr,v)=>{v=String(v||'').trim();if(!v)return null;const o=arr.find(o=>o.t===v)||arr.find(o=>o.c===v)||arr.find(o=>norm(o.c)===norm(v.split(' · ')[0]));return o||null};
 
@@ -105,9 +127,9 @@ function render(){
    <div class="fin-grid">
     <label class="fin-f" style="grid-column:span 2"><span>Cliente (escribí código o nombre)</span><input id="pcCli" list="pcCliL" autocomplete="off" value="${esc(cur.cliTxt)}"></label>
     <label class="fin-f"><span>Fecha</span><input id="pcFecha" type="date" value="${esc(cur.fecha)}"></label>
-   </div><datalist id="pcCliL"></datalist><datalist id="pcArtL"></datalist>
+   </div><datalist id="pcCliL"></datalist>
    <div class="fin-grid" style="align-items:end">
-    <label class="fin-f" style="grid-column:span 2"><span>Producto (código o descripción)</span><input id="pcArt" list="pcArtL" autocomplete="off"></label>
+    <label class="fin-f" style="grid-column:span 2"><span>Producto (código o descripción)${ARTL.length?'':' — <b class="dn">cargá la lista de artículos para buscar por descripción</b>'}</span><div class="pc-wrap"><input id="pcArt" autocomplete="off" placeholder="Ej.: sonda 12, andador 965 bordo" aria-autocomplete="list" aria-controls="pcArtR"><div id="pcArtR" class="pc-res" role="listbox" hidden></div></div></label>
     <label class="fin-f"><span>Cantidad</span><input id="pcCant" type="number" min="1" step="1" inputmode="numeric" value="1"></label>
     <label class="fin-f"><span>Descuento del renglón</span>${selB(BON,0,'id="pcBon"')}</label>
     <button type="button" id="pcAdd" style="align-self:end">Agregar producto</button>
@@ -124,8 +146,9 @@ function render(){
   <div class="cons"><h2 style="font-size:18px">Datos de Tango</h2>
    <p style="margin:6px 0">Plantilla de pedidos: ${TPL?`<b>${esc(TPL.meta.fuente)}</b> <span class="mute">· ${esc(TPL.meta.cargado)} · ${TPL.listas.cli.length} clientes · ${TPL.listas.art.length} artículos</span>`:'<span class="dn">sin cargar</span>'}</p>
    <p style="margin:6px 0">Nombres de clientes: ${CLI.length?`<b>${CLI.length}</b> <span class="mute">cargados</span>`:'<span class="mute">sin cargar (se ven solo los códigos). En Tango: Ventas › Archivo › Clientes › Apertura › Excel › Exportar "Con datos", con Código y Razón social.</span>'}</p>
-   <div class="acts"><button type="button" id="pcTplB">${TPL?'Actualizar':'Cargar'} plantilla de Tango</button><button type="button" id="pcCliB">${CLI.length?'Actualizar':'Cargar'} lista de clientes</button></div>
-   <input type="file" id="pcTplF" accept=".xlsx" hidden><input type="file" id="pcCliF" accept=".xlsx,.xls" hidden>
+   <p style="margin:6px 0">Descripciones de artículos: ${ARTL.length?`<b>${ARTL.length}</b> <span class="mute">cargadas</span>`:'<span class="mute">sin cargar (de muchos productos se ve solo el código). En Tango: Stock › Archivo › Artículos › Apertura › Excel › Exportar "Con datos", "Habilitados", con Código, Descripción y Descripción adicional.</span>'}</p>
+   <div class="acts"><button type="button" id="pcTplB">${TPL?'Actualizar':'Cargar'} plantilla de Tango</button><button type="button" id="pcCliB">${CLI.length?'Actualizar':'Cargar'} lista de clientes</button><button type="button" id="pcArtB"${ARTL.length?'':' class="btn-main"'}>${ARTL.length?'Actualizar':'Cargar'} lista de artículos</button></div>
+   <input type="file" id="pcTplF" accept=".xlsx" hidden><input type="file" id="pcCliF" accept=".xlsx,.xls" hidden><input type="file" id="pcArtF" accept=".xlsx,.xls" hidden>
    <p class="mute" style="font-size:13px;margin:8px 0 0">Solo el perfil Gestión puede actualizar estos datos.</p></div>`;
   armarListas();
 }
@@ -134,12 +157,24 @@ const msg=t=>{const m=$('pcMsg');if(m)m.textContent=t||''};
 async function iniciar(){
   cur=nuevo();
   try{DB=await window.claude?.use?.('db')}catch(e){DB=null}
-  if(DB){TPL=await cargarPlantilla();await cargarClientes();
+  if(DB){TPL=await cargarPlantilla();await cargarClientes();await cargarArticulos();
     try{unsub=DB.collection('pedidos').onSnapshot(s=>{PED=s.docs.map(d=>Object.assign({id:d.id},JSON.parse(JSON.stringify(d.data())))).sort((a,b)=>String(b.creado).localeCompare(String(a.creado)));
       const a=document.activeElement;if(a&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)&&a.closest&&a.closest('#v-pedido')&&a.value)return;render()},()=>{})}catch(e){}}
   listo=true;render();
 }
 let quien='';(async()=>{try{const u=await window.claude?.use?.('user');if(u&&u.name)quien=await u.name()}catch(e){}})();
+let PICK=null,HITS=[],HI=0;
+function buscar(q){const w=norm(q).split(/\s+/).filter(Boolean).map(x=>x.length>4&&/s$/.test(x)?x.replace(/(es|s)$/,''):x);if(!w.length)return [];const out=[];
+  for(const o of OPC_ART){if(w.every(x=>o.k.includes(x))){out.push(o);if(out.length>=60)break}}return out}
+function mostrar(){const r=$('pcArtR');if(!r)return;if(!HITS.length){r.hidden=true;return}
+  r.innerHTML=`<table><thead><tr><th>Código</th><th>Descripción</th><th>Descripción adicional</th></tr></thead><tbody>${HITS.map((o,i)=>`<tr data-pick="${i}"${i===HI?' class="on"':''} role="option"><td><b>${esc(o.c)}</b></td><td>${esc(o.d)}</td><td>${esc(o.a)}</td></tr>`).join('')}</tbody></table>${HITS.length>=60?'<p class="mute" style="margin:6px 8px;font-size:13px">Hay más resultados: escribí otra palabra para achicar la lista.</p>':''}`;r.hidden=false;
+  const on=r.querySelector('tr.on');if(on)on.scrollIntoView({block:'nearest'})}
+function elegirArt(o){PICK=o;const i=$('pcArt');if(i)i.value=o.t;const r=$('pcArtR');if(r)r.hidden=true;const c=$('pcCant');if(c){c.focus();c.select()}}
+document.addEventListener('input',ev=>{const t=ev.target;if(t.id==='pcArt'){PICK=null;HITS=buscar(t.value);HI=0;mostrar();return}});
+document.addEventListener('mousedown',ev=>{const tr=ev.target.closest&&ev.target.closest('#pcArtR tr[data-pick]');if(tr){ev.preventDefault();elegirArt(HITS[+tr.dataset.pick])}else if(!ev.target.closest||!ev.target.closest('.pc-wrap')){const r=$('pcArtR');if(r)r.hidden=true}});
+document.addEventListener('keydown',ev=>{if(ev.target.id!=='pcArt'||!HITS.length||$('pcArtR').hidden)return;
+  if(ev.key==='ArrowDown'){ev.preventDefault();HI=Math.min(HITS.length-1,HI+1);mostrar()}else if(ev.key==='ArrowUp'){ev.preventDefault();HI=Math.max(0,HI-1);mostrar()}
+  else if(ev.key==='Enter'){ev.preventDefault();ev.stopImmediatePropagation();elegirArt(HITS[HI])}else if(ev.key==='Escape'){$('pcArtR').hidden=true}},true);
 document.addEventListener('input',ev=>{const t=ev.target;if(!t.closest||!t.closest('#v-pedido'))return;
   if(t.id==='pcCli'){cur.cliTxt=t.value}if(t.id==='pcFecha')cur.fecha=t.value;
   if(t.dataset.q!=null){cur.renglones[+t.dataset.q].q=Math.max(1,Math.round(+t.value||1))}});
@@ -148,11 +183,12 @@ document.addEventListener('change',async ev=>{const t=ev.target;if(!t.closest||!
   if(t.dataset.b!=null){cur.renglones[+t.dataset.b].b=+t.value;return}
   if(t.id==='pcBonG'){cur.bg=+t.value;render();return}
   if(t.id==='pcTplF'){const f=t.files[0];t.value='';if(!f)return;toast('Leyendo la plantilla…');try{await guardarPlantilla(f);toast('Plantilla de Tango cargada');render()}catch(e){toast(e&&e.message&&!/not_writer|invalid_argument/.test(e.message)?e.message:'No se pudo guardar (solo el perfil Gestión puede actualizarla)')}}
+  if(t.id==='pcArtF'){const f=t.files[0];t.value='';if(!f)return;toast('Leyendo los artículos…');try{const n=await guardarArticulos(f);toast(`Listo: ${n} artículos con descripción`);render()}catch(e){toast(e&&e.message&&!/not_writer|invalid_argument/.test(e.message)?e.message:'No se pudo guardar (solo el perfil Gestión puede actualizarla)')}}
   if(t.id==='pcCliF'){const f=t.files[0];t.value='';if(!f)return;try{const n=await guardarClientes(f);toast(`Listo: ${n} clientes cargados`);render()}catch(e){toast(e&&e.message&&!/not_writer|invalid_argument/.test(e.message)?e.message:'No se pudo guardar (solo el perfil Gestión puede actualizarla)')}}});
 document.addEventListener('click',async ev=>{const t=ev.target;if(!t.closest||!t.closest('#v-pedido'))return;
-  if(t.id==='pcTplB')$('pcTplF').click();if(t.id==='pcCliB')$('pcCliF').click();
-  if(t.id==='pcAdd'){const o=elegido(OPC_ART,$('pcArt').value);if(!o){msg('Elegí un producto de la lista (escribí parte del código o la descripción).');return}
-    const q=Math.max(1,Math.round(+$('pcCant').value||1)),b=+$('pcBon').value||0;const ya=cur.renglones.find(x=>x.c===o.c&&(x.b||0)===b);if(ya)ya.q+=q;else cur.renglones.push({c:o.c,d:MAPA_DESC[o.c]||'',q,b});render();setTimeout(()=>$('pcArt')&&$('pcArt').focus(),30)}
+  if(t.id==='pcTplB')$('pcTplF').click();if(t.id==='pcArtB')$('pcArtF').click();if(t.id==='pcCliB')$('pcCliF').click();
+  if(t.id==='pcAdd'){const o=PICK||elegido(OPC_ART,$('pcArt').value);if(!o){msg('Elegí un producto de la lista (escribí parte del código o la descripción).');return}
+    const q=Math.max(1,Math.round(+$('pcCant').value||1)),b=+$('pcBon').value||0;const ya=cur.renglones.find(x=>x.c===o.c&&(x.b||0)===b);if(ya)ya.q+=q;else cur.renglones.push({c:o.c,d:[o.d,o.a].filter(Boolean).join(' · ')||MAPA_DESC[o.c]||'',q,b});PICK=null;render();setTimeout(()=>$('pcArt')&&$('pcArt').focus(),30)}
   if(t.dataset.qx!=null){cur.renglones.splice(+t.dataset.qx,1);render()}
   if(t.id==='pcNew'){cur=nuevo();render()}
   if(t.id==='pcSave'){const o=elegido(OPC_CLI,cur.cliTxt);if(!o){msg('Elegí un cliente de la lista.');return}if(!cur.renglones.length){msg('Agregá al menos un producto.');return}
@@ -172,5 +208,8 @@ document.addEventListener('click',async ev=>{const t=ev.target;if(!t.closest||!t
     const h=new Date().toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'});
     for(const p of ps){const {id,...d}=p;try{await DB.doc('pedidos/'+id).set(Object.assign(d,{estado:'pasado',pasado:h}))}catch(e){}}toast('Marcados como pasados a Tango')}
 });
+(()=>{const st=document.createElement('style');st.textContent=`.pc-wrap{position:relative}.pc-res{position:absolute;left:0;top:calc(100% + 4px);z-index:30;width:min(1100px,92vw);max-height:60vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 30px #0003}
+.pc-res table{width:100%;font-size:15px}.pc-res th{position:sticky;top:0;background:var(--bg);color:var(--ink)}.pc-res td{padding:9px 10px;cursor:pointer;vertical-align:top}.pc-res tr:hover td,.pc-res tr.on td{background:light-dark(#e6effa,#22385c)}
+@media(max-width:600px){.pc-res{width:92vw}}`;document.head.appendChild(st)})();
 window.PEDIDO={render};
 })();
