@@ -122,7 +122,8 @@ $('gateCF').onsubmit=async ev=>{ev.preventDefault();if(busy)return;
   META=nm;cm('Contraseña cambiada ✔');setTimeout(()=>$('gateDlg').classList.remove('on'),1200);
  }finally{busy=false}
 };
-load();
+// En la web cada persona ya entró con su usuario y contraseña: no se pide la clave de la app.
+if(window.RNL_CONFIG){open();$('gateCh').style.display='none'}else load();
 })();
 </script>
 
