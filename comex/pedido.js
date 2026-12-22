@@ -150,7 +150,8 @@ async function generar(peds){
     const t=rel.match(new RegExp(`Id="${m[1]}"[^>]*Target="([^"]+)"`))||rel.match(new RegExp(`Target="([^"]+)"[^>]*Id="${m[1]}"`));return 'xl/'+t[1].replace(/^\/?xl\//,'')};
   const talon=TPL.listas.talon[0]||'';const pr=[],rr=[];let n=2,m=2;
   peds.forEach((p,i)=>{const id=String(i+1);
-    pr.push(fila(n++,[[0,id,'s'],[1,talon,/^\d+$/.test(talon)?'n':'s'],[3,serial(p.fecha||hoyISO()),'n',15],[4,p.cliente,'s']]));
+    // El talonario no se envía: lo pone Tango según el perfil (si se manda, el perfil lo rechaza).
+    pr.push(fila(n++,[[0,id,'s'],[3,serial(p.fecha||hoyISO()),'n',15],[4,p.cliente,'s']]));
     p.renglones.forEach((x,j)=>{const b=bonTot(x.b,p.bg);rr.push(fila(m++,[[0,id,'s'],[1,j+1,'n'],[2,x.c,'s'],[4,x.q,'n'],[5,x.q,'n'],[6,x.q,'n'],[8,b>0?b:'','n']]))});
   });
   for(const [hoja,rows,last] of [['Pedidos',pr,n-1],['Renglones',rr,m-1]]){
