@@ -188,7 +188,7 @@ load();
 .grp{margin:22px 0 8px;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}.grp h2{font-size:22px}
 .falt{color:var(--brick);font-weight:700}.tag{display:inline-block;font-size:13px;padding:2px 8px;border-radius:99px;white-space:nowrap}
 .t-bajo{background:var(--brick-bg);color:var(--brick)}.t-ok{color:var(--ok)}.t-na{color:var(--mute)}
-.cod{font-size:13px;color:var(--mute)}.up{color:var(--ok)}.dn{color:var(--brick);font-weight:700}td small{display:block;color:var(--mute);font-size:13px}
+.cod{font-size:13px;color:var(--mute)}td small.camino{color:var(--blue);font-weight:500}.up{color:var(--ok)}.dn{color:var(--brick);font-weight:700}td small{display:block;color:var(--mute);font-size:13px}
 .empty{padding:28px;text-align:center;background:var(--panel);border:1px dashed var(--line);border-radius:8px}
 </style>
 <main class="band"><div class="wrap">
@@ -321,7 +321,7 @@ th{background:light-dark(#f3f7fc,#1b2a46)}
  <div class="acts"><button type="button" class="btn-main" id="dGmail">Crear borrador en Gmail</button><button type="button" id="dDown">Descargar Excel</button><button type="button" id="dClose">Cerrar</button></div>
 </div></div>
 
-<p class="mute" style="font-size:13px;margin-top:28px">Cuadro Comex · RNLedesma — Calidad y Servicio en Salud. Los datos cargados desde un Excel nuevo se guardan solo en este navegador.</p>
+<p class="mute" style="font-size:13px;margin-top:28px">Cuadro Comex · RNLedesma — Calidad y Servicio en Salud. Al actualizar desde Excel, los datos nuevos quedan guardados en la app para todos los que entran.</p>
 </div></main>
 
 <div id="toast" role="status" style="position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;display:none;z-index:9"></div>
@@ -354,6 +354,8 @@ function calc(l,it){
   const disp=it.s-it.k+(st.ped?it.p:0);
   return {ys,vals,ter,prom,min,disp,falta:Math.max(0,min-disp)};
 }
+function camino(l,it){if(!it.p)return '';const pp=Array.isArray(it.pp)?it.pp:[];const det=pp.map((q,j)=>q?`${esc(String((l.ped||[])[j]||'').replace(/^pedido\s*/i,''))||'?'}: ${fmt(q)}`:'').filter(Boolean).join(' · ');
+  return `<small class="camino">🚢 En camino ${fmt(it.p)}${det?' — pedido '+det:''}</small>`}
 function lineas(){return DB.lineas.filter(l=>!st.linea||l.linea===st.linea)}
 function match(it){if(!st.q)return true;const q=st.q.toLowerCase();return (it.c+' '+it.d+' '+it.a).toLowerCase().includes(q)}
 
@@ -383,7 +385,7 @@ function rAlertas(){
     const vy=(it,y)=>{const i=l.years.indexOf(y);return i<0?null:it.v[i]};
     h+=`<div class="grp"><h2>${esc(l.linea)}</h2><span class="mute">${rows.length} productos · ${fmt(tot)} unid. a cubrir</span></div>
     <div class="scroll"><table><thead><tr><th>Producto</th><th class="num">Stock</th>${y4.map(y=>`<th class="num">Venta ${y}</th>`).join('')}<th class="num">Dif. stock − venta ${fin}</th><th class="num">A cubrir</th></tr></thead><tbody>`+
-    rows.map(({it,c})=>{const d=it.s-(vy(it,fin)||0);return `<tr><td style="min-width:220px">${esc(it.d)}${it.a?'<small>'+esc(it.a)+'</small>':''}</td><td class="num">${fmt(it.s)}</td>${y4.map(y=>`<td class="num">${fmt(vy(it,y))}</td>`).join('')}<td class="num ${d<0?'dn':'up'}">${fmt(d)}</td><td class="num falt">${fmt(c.falta)}</td></tr>`}).join('')+'</tbody></table></div>';
+    rows.map(({it,c})=>{const d=it.s-(vy(it,fin)||0);return `<tr><td style="min-width:220px">${esc(it.d)}${it.a?'<small>'+esc(it.a)+'</small>':''}${camino(l,it)}</td><td class="num">${fmt(it.s)}</td>${y4.map(y=>`<td class="num">${fmt(vy(it,y))}</td>`).join('')}<td class="num ${d<0?'dn':'up'}">${fmt(d)}</td><td class="num falt">${fmt(c.falta)}</td></tr>`}).join('')+'</tbody></table></div>';
   });
   $('alertas').innerHTML=h||'<div class="empty">Todo cubierto: ningún producto está por debajo de su stock mínimo con estos filtros.</div>';
 }
@@ -484,7 +486,7 @@ function rPedido(){
   [...new Set(rows.map(x=>x.l))].forEach(l=>{
     const rs=ordenar(rows.filter(x=>x.l===l),l,x=>x),fin=rs[0].fin;
     h+=`<div class="grp"><h2>${esc(l.linea)}</h2><span class="mute">${rs.length} productos</span></div><div class="scroll"><table><thead><tr><th>Producto</th><th class="num">Stock</th><th class="num">Venta ${fin}</th><th class="num">Mínimo</th><th class="num">A cubrir</th><th class="num">Sugerido ×3</th><th class="num">A pedir</th></tr></thead><tbody>`+
-    rs.map(x=>`<tr><td style="min-width:220px">${esc(x.it.d)}${x.it.a?'<small>'+esc(x.it.a)+'</small>':''}</td><td class="num">${fmt(x.it.s)}</td><td class="num">${fmt(x.vta)}</td><td class="num">${fmt(x.c.min)}</td><td class="num falt">${fmt(x.c.falta)}</td><td class="num">${fmt(x.sug)}</td><td class="num"><input class="qty${x.q!==x.sug?' edit':''}" type="number" min="0" step="1" inputmode="numeric" data-k="${esc(x.k)}" data-s="${x.sug}" value="${x.q}" aria-label="Cantidad a pedir"></td></tr>`).join('')+'</tbody></table></div>';
+    rs.map(x=>`<tr><td style="min-width:220px">${esc(x.it.d)}${x.it.a?'<small>'+esc(x.it.a)+'</small>':''}${camino(l,x.it)}</td><td class="num">${fmt(x.it.s)}</td><td class="num">${fmt(x.vta)}</td><td class="num">${fmt(x.c.min)}</td><td class="num falt">${fmt(x.c.falta)}</td><td class="num">${fmt(x.sug)}</td><td class="num"><input class="qty${x.q!==x.sug?' edit':''}" type="number" min="0" step="1" inputmode="numeric" data-k="${esc(x.k)}" data-s="${x.sug}" value="${x.q}" aria-label="Cantidad a pedir"></td></tr>`).join('')+'</tbody></table></div>';
   });
   $('pedido').innerHTML=h||'<div class="empty">Todo cubierto con estos filtros, así que no hay nada para pedir.</div>';
   totPed();
@@ -688,7 +690,8 @@ $('fUp').onchange=async e=>{
     if(!lin.length)throw new Error('sin solapas reconocibles');
     DB={fuente:f.name+' (cargado '+new Date().toLocaleDateString('es-AR')+')',lineas:lin};
     try{localStorage.setItem(KEY+'.db',JSON.stringify(DB))}catch(e){}
-    st.linea='';initCtl();render();toast(`Listo: ${lin.length} líneas y ${lin.reduce((a,l)=>a+l.items.length,0)} productos`);
+    let comp=false;try{const db=await window.claude?.use?.('db');if(db){await db.doc('sistema/base').set(JSON.parse(JSON.stringify(DB)));comp=true}}catch(e){}
+    st.linea='';initCtl();render();toast(`Listo: ${lin.length} líneas y ${lin.reduce((a,l)=>a+l.items.length,0)} productos`+(comp?' · actualizado para todos':' · solo en este navegador'));
   }catch(err){toast('No pude leer ese Excel: revisá que tenga el mismo formato (Cód. Artículo, Stock, TOTAL y años)')}
   $('bUp').textContent='Actualizar desde Excel';e.target.value='';
 };
@@ -696,7 +699,8 @@ $('fUp').onchange=async e=>{
 (async()=>{
   try{const s=JSON.parse(localStorage.getItem(KEY+'.st')||'{}');Object.assign(st,s)}catch(e){}
   $('sOrden').value=st.orden||'falta';if(!$('sOrden').value)$('sOrden').value='falta',st.orden='falta';
-  try{const d=localStorage.getItem(KEY+'.db');if(d)DB=JSON.parse(d)}catch(e){}
+  try{const db=await window.claude?.use?.('db');if(db){const sn=await db.doc('sistema/base').get();const ex=typeof sn.exists==='function'?sn.exists():sn.exists;if(ex){const d=JSON.parse(JSON.stringify(sn.data()));if(d&&Array.isArray(d.lineas)&&d.lineas.length)DB=d}}}catch(e){}
+  if(!DB)try{const d=localStorage.getItem(KEY+'.db');if(d)DB=JSON.parse(d)}catch(e){}
   if(!DB){try{const r=await fetch('data.json');DB=await r.json()}catch(e){$('fuente').textContent='No se pudieron cargar los datos. Usá "Actualizar desde Excel".';return}}
   if(DB.lineas&&!DB.lineas.some(l=>l.linea===st.linea))st.linea='';
   $('cPed').checked=st.ped;initCtl();route();initPrecios();window.AJ&&AJ.init().then(route);

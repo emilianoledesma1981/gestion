@@ -55,6 +55,7 @@
         f: i + 1, c: code, d: desc, a: adic,
         s: num(r[cStock]) || 0, k: cComp >= 0 ? (num(r[cComp]) || 0) : 0,
         p: ped.reduce((a, b) => a + b, 0),
+        pp: ped.some(Boolean) ? ped : undefined, // en camino por pedido (mismo orden que ped)
         v: years.map(y => sales[y])
       });
     }
