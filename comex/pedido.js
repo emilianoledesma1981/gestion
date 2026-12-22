@@ -92,6 +92,52 @@ function armarListas(){
 }
 const elegido=(arr,v)=>{v=String(v||'').trim();if(!v)return null;const o=arr.find(o=>o.t===v)||arr.find(o=>o.c===v)||arr.find(o=>norm(o.c)===norm(v.split(' · ')[0]));return o||null};
 
+// ---- dictado ----
+const NUMS={un:1,uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20,veinticinco:25,treinta:30,cuarenta:40,cincuenta:50,sesenta:60,setenta:70,ochenta:80,noventa:90,cien:100,ciento:100,doscientos:200,trescientos:300,quinientos:500,mil:1000};
+const STOP=new Set('de del con el la los las un una unidades unidad u uds por ciento descuento y mas pedido quiero lleva llevar necesita necesito agrega agregar poneme pone ponele para al a que en cajas caja'.split(' '));
+const isN=t=>/^\d+([.,]\d+)?$/.test(t);
+function tokens(t){return norm(t).replace(/por\s*ciento/g,' % ').replace(/%/g,' % ').replace(/[^a-z0-9%.,\s]/g,' ').split(/\s+/).filter(Boolean).map(x=>NUMS[x]!=null&&x!=='un'&&x!=='una'?String(NUMS[x]):x).map(x=>x.replace(/[.,]$/,''))}
+function scoreArt(w){const sc=[];if(!w.length)return sc;
+  for(const o of OPC_ART){let m=0;for(const x of w)if(o.k.includes(x))m++;if(m)sc.push([m,o])}
+  const best=Math.max(0,...sc.map(x=>x[0]));const need=Math.max(1,Math.ceil(w.length*0.6));
+  return sc.filter(x=>x[0]>=need&&x[0]>=best-1).sort((a,b)=>b[0]-a[0]||a[1].k.length-b[1].k.length).slice(0,6).map(x=>x[1])}
+function interpretar(texto){
+  let t=' '+norm(texto)+' ',cli=null;
+  const mc=t.match(/\bcliente\s+(.+?)(?=,|\.|\bproductos?\b|\blleva\b|\bquiere\b|\bpedido\b|\b\d|\b(?:un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\b|$)/);
+  if(mc){const w=tokens(mc[1]).filter(x=>!STOP.has(x));t=t.replace(mc[0],' , ');
+    if(w.length){const nom=new Map(CLI.map(x=>[x[0],norm(x[1])]));let best=null,bs=0;
+      for(const o of OPC_CLI){const k=norm(o.t)+' '+(nom.get(o.c)||'');let m=0;for(const x of w)if(k.includes(x))m++;if(m>bs||(m===bs&&best&&o.t.length<best.t.length&&m)){bs=m;best=o}}
+      if(best&&bs>=Math.ceil(w.length*0.6))cli=best}}
+  let bg=0;const mg=t.match(/(\d+|[a-z]+)\s*(%|por ciento)\s*(?:de descuento\s*)?(?:sobre|al|en)\s*(?:el\s*)?total/);
+  if(mg){const v=isN(mg[1])?+mg[1]:NUMS[mg[1]];if(BONG.includes(v))bg=v;t=t.replace(mg[0],' , ')}
+  const trozos=t.split(/,|;|\.\s|\by\s+(?=(?:\d|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|veinte|treinta|cincuenta|cien)\b)|\bmas\b|\bademas\b/).map(x=>x.trim()).filter(Boolean);
+  const lineas=[];
+  for(const tr of trozos){let w=tokens(tr);if(!w.length)continue;let q=null,b=0;
+    for(let i=0;i<w.length;i++){if(w[i]==='%'&&i>0&&isN(w[i-1])){b=+w[i-1];w.splice(i-1,2);i-=2}}
+    let i=w.findIndex((x,j)=>x==='por'&&w[j+1]==='ciento');if(i>0&&isN(w[i-1])){b=+w[i-1];w.splice(i-1,3)}
+    i=w.findIndex((x,j)=>isN(x)&&/^(unidades|unidad|u|uds|cajas|caja|pares|par)$/.test(w[j+1]||''));if(i>=0){q=+w[i];w.splice(i,2)}
+    if(q==null&&(isN(w[0])||w[0]==='un'||w[0]==='una')){q=isN(w[0])?+w[0]:1;w.shift()}
+    w=w.filter(x=>!STOP.has(x)).map(x=>x.length>4&&/s$/.test(x)?x.replace(/(es|s)$/,''):x);if(!w.length)continue;
+    if(!BON.includes(b))b=BON.reduce((a,c)=>Math.abs(c-b)<Math.abs(a-b)?c:a,0);
+    const c=scoreArt(w);lineas.push({txt:tr,q:q||1,b,cands:c,sel:0})}
+  return {cli,bg,lineas}
+}
+let DIC=null,REC=null;
+function micDisponible(){return !!(window.SpeechRecognition||window.webkitSpeechRecognition)}
+function escuchar(){const S=window.SpeechRecognition||window.webkitSpeechRecognition;if(!S){toast('Tu navegador no permite dictar acá. Usá Chrome o Edge, o Windows + H.');return}
+  if(REC){REC.stop();return}
+  REC=new S();REC.lang='es-AR';REC.continuous=true;REC.interimResults=true;const base=$('pcDic').value?$('pcDic').value+' ':'';let fin='';
+  REC.onresult=e=>{let tmp='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)fin+=r[0].transcript+' ';else tmp+=r[0].transcript}$('pcDic').value=base+fin+tmp};
+  REC.onerror=e=>{toast(e.error==='not-allowed'?'Hay que permitir el micrófono en el navegador.':'No se pudo escuchar: '+e.error)};
+  REC.onend=()=>{REC=null;const b=$('pcMic');if(b){b.textContent='🎤 Dictar';b.classList.remove('btn-main')}if($('pcDic').value.trim())armarDictado()};
+  REC.start();const b=$('pcMic');b.textContent='⏹ Terminar de dictar';b.classList.add('btn-main')}
+function armarDictado(){const tx=$('pcDic').value.trim();if(!tx)return;DIC=interpretar(tx);if(DIC.cli&&!cur.cliTxt)cur.cliTxt=DIC.cli.t;if(DIC.bg)cur.bg=DIC.bg;
+  const d=$('pcDicTxt');if(d)cur.dicTxt=tx;render()}
+function htmlDictado(){if(!DIC)return '';
+  return `<div class="dic"><p style="margin:0 0 8px"><b>Esto entendí</b>${DIC.cli?` · cliente: <b>${esc(DIC.cli.t)}</b>`:' · <span class="dn">no reconocí el cliente, elegilo arriba</span>'}${DIC.bg?` · ${DIC.bg}% sobre el total`:''}</p>
+   ${DIC.lineas.length?`<div class="scroll"><table class="stack"><thead><tr><th>Dijiste</th><th>Producto</th><th class="num">Cantidad</th><th>Descuento</th></tr></thead><tbody>${DIC.lineas.map((l,i)=>`<tr><td class="mute">${esc(l.txt)}</td><td>${l.cands.length?`<select data-dsel="${i}" style="max-width:34em;width:100%">${l.cands.map((o,j)=>`<option value="${j}"${j===l.sel?' selected':''}>${esc(o.t)}</option>`).join('')}<option value="-1"${l.sel<0?' selected':''}>— no agregar —</option></select>`:'<span class="dn">No lo encontré: buscalo a mano abajo</span>'}</td><td class="num"><input class="qty" type="number" min="1" step="1" data-dq="${i}" value="${l.q}"></td><td>${selB(BON,l.b,`data-db="${i}"`)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="dn">No encontré productos en lo que dijiste.</p>'}
+   <div class="acts"><button type="button" class="btn-main" id="pcDicOk"${DIC.lineas.some(l=>l.cands.length&&l.sel>=0)?'':' disabled'}>Agregar estos productos al pedido</button><button type="button" id="pcDicX">Descartar</button></div></div>`}
+
 // ---- Excel para Tango ----
 const colL=n=>{let s='';n++;while(n){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s};
 function fila(r,cells){return `<row r="${r}">`+cells.map(([i,v,tipo,st])=>{if(v===''||v==null)return '';const ref=colL(i)+r;
@@ -124,6 +170,9 @@ function render(){
   box.innerHTML=`
   ${TPL?'':`<div class="msg"><b>Falta la plantilla de Tango.</b> En Tango: Ventas › Pedidos › Pedidos, elegí un perfil, después <b>Apertura › Excel › Exportar</b>, "Sin datos", "Utilizar lista desplegable", dejá los campos como vienen y exportá. Ese archivo cargalo acá con el botón de abajo (una sola vez; repetilo cuando haya clientes o artículos nuevos).</div>`}
   <div class="cons"><div class="grp" style="margin-top:0"><h2>Nuevo pedido</h2><span class="mute">Elegí el cliente y los productos. El precio lo pone Tango con la lista del cliente.</span></div>
+   <div class="dicbox"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button type="button" id="pcMic">🎤 Dictar</button><span class="mute" style="font-size:13px">Ej.: "cliente Kinen Sergio, diez andadores 965 bordó con 5 por ciento, cuatro guantes estériles 7 y medio, 10 por ciento sobre el total"</span></div>
+    <textarea id="pcDic" rows="2" placeholder="Lo que dictes aparece acá (también podés escribirlo o pegarlo)">${esc(cur.dicTxt||'')}</textarea>
+    <div class="acts" style="margin-top:6px"><button type="button" id="pcDicGo">Armar renglones</button></div>${htmlDictado()}</div>
    <div class="fin-grid">
     <label class="fin-f" style="grid-column:span 2"><span>Cliente (escribí código o nombre)</span><input id="pcCli" list="pcCliL" autocomplete="off" value="${esc(cur.cliTxt)}"></label>
     <label class="fin-f"><span>Fecha</span><input id="pcFecha" type="date" value="${esc(cur.fecha)}"></label>
@@ -152,7 +201,7 @@ function render(){
    <p class="mute" style="font-size:13px;margin:8px 0 0">Solo el perfil Gestión puede actualizar estos datos.</p></div>`;
   armarListas();
 }
-const nuevo=()=>({id:null,cliente:'',cliTxt:'',fecha:hoyISO(),bg:0,renglones:[]});
+const nuevo=()=>({id:null,cliente:'',cliTxt:'',fecha:hoyISO(),bg:0,renglones:[],dicTxt:''});
 const msg=t=>{const m=$('pcMsg');if(m)m.textContent=t||''};
 async function iniciar(){
   cur=nuevo();
@@ -177,10 +226,12 @@ document.addEventListener('keydown',ev=>{if(ev.target.id!=='pcArt'||!HITS.length
   else if(ev.key==='Enter'){ev.preventDefault();ev.stopImmediatePropagation();elegirArt(HITS[HI])}else if(ev.key==='Escape'){$('pcArtR').hidden=true}},true);
 document.addEventListener('input',ev=>{const t=ev.target;if(!t.closest||!t.closest('#v-pedido'))return;
   if(t.id==='pcCli'){cur.cliTxt=t.value}if(t.id==='pcFecha')cur.fecha=t.value;
-  if(t.dataset.q!=null){cur.renglones[+t.dataset.q].q=Math.max(1,Math.round(+t.value||1))}});
+  if(t.dataset.q!=null){cur.renglones[+t.dataset.q].q=Math.max(1,Math.round(+t.value||1))}
+  if(t.id==='pcDic')cur.dicTxt=t.value;if(DIC&&t.dataset.dq!=null)DIC.lineas[+t.dataset.dq].q=Math.max(1,Math.round(+t.value||1))});
 document.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&(ev.target.id==='pcArt'||ev.target.id==='pcCant')){ev.preventDefault();$('pcAdd').click()}});
 document.addEventListener('change',async ev=>{const t=ev.target;if(!t.closest||!t.closest('#v-pedido'))return;
   if(t.dataset.b!=null){cur.renglones[+t.dataset.b].b=+t.value;return}
+  if(DIC&&t.dataset.dsel!=null){DIC.lineas[+t.dataset.dsel].sel=+t.value;return}if(DIC&&t.dataset.db!=null){DIC.lineas[+t.dataset.db].b=+t.value;return}
   if(t.id==='pcBonG'){cur.bg=+t.value;render();return}
   if(t.id==='pcTplF'){const f=t.files[0];t.value='';if(!f)return;toast('Leyendo la plantilla…');try{await guardarPlantilla(f);toast('Plantilla de Tango cargada');render()}catch(e){toast(e&&e.message&&!/not_writer|invalid_argument/.test(e.message)?e.message:'No se pudo guardar (solo el perfil Gestión puede actualizarla)')}}
   if(t.id==='pcArtF'){const f=t.files[0];t.value='';if(!f)return;toast('Leyendo los artículos…');try{const n=await guardarArticulos(f);toast(`Listo: ${n} artículos con descripción`);render()}catch(e){toast(e&&e.message&&!/not_writer|invalid_argument/.test(e.message)?e.message:'No se pudo guardar (solo el perfil Gestión puede actualizarla)')}}
@@ -190,11 +241,18 @@ document.addEventListener('click',async ev=>{const t=ev.target;if(!t.closest||!t
   if(t.id==='pcAdd'){const o=PICK||elegido(OPC_ART,$('pcArt').value);if(!o){msg('Elegí un producto de la lista (escribí parte del código o la descripción).');return}
     const q=Math.max(1,Math.round(+$('pcCant').value||1)),b=+$('pcBon').value||0;const ya=cur.renglones.find(x=>x.c===o.c&&(x.b||0)===b);if(ya)ya.q+=q;else cur.renglones.push({c:o.c,d:[o.d,o.a].filter(Boolean).join(' · ')||MAPA_DESC[o.c]||'',q,b});PICK=null;render();setTimeout(()=>$('pcArt')&&$('pcArt').focus(),30)}
   if(t.dataset.qx!=null){cur.renglones.splice(+t.dataset.qx,1);render()}
-  if(t.id==='pcNew'){cur=nuevo();render()}
-  if(t.id==='pcSave'){const o=elegido(OPC_CLI,cur.cliTxt);if(!o){msg('Elegí un cliente de la lista.');return}if(!cur.renglones.length){msg('Agregá al menos un producto.');return}
+  if(t.id==='pcMic')escuchar();
+  if(t.id==='pcDicGo')armarDictado();
+  if(t.id==='pcDicX'){DIC=null;cur.dicTxt='';render()}
+  if(t.id==='pcDicOk'&&DIC){DIC.lineas.forEach(l=>{if(!l.cands.length||l.sel<0)return;const o=l.cands[l.sel];const ya=cur.renglones.find(x=>x.c===o.c&&(x.b||0)===l.b);
+      if(ya)ya.q+=l.q;else cur.renglones.push({c:o.c,d:[o.d,o.a].filter(Boolean).join(' · '),q:l.q,b:l.b})});DIC=null;cur.dicTxt='';render();toast('Productos agregados al pedido')}
+  if(t.id==='pcNew'){cur=nuevo();DIC=null;render()}
+  if(t.id==='pcSave'){const pa=PICK||($('pcArt')&&$('pcArt').value.trim()?elegido(OPC_ART,$('pcArt').value):null);
+    if(pa){const q=Math.max(1,Math.round(+$('pcCant').value||1)),b=+$('pcBon').value||0;const ya=cur.renglones.find(x=>x.c===pa.c&&(x.b||0)===b);if(ya)ya.q+=q;else cur.renglones.push({c:pa.c,d:[pa.d,pa.a].filter(Boolean).join(' · ')||MAPA_DESC[pa.c]||'',q,b});PICK=null}
+    const o=elegido(OPC_CLI,cur.cliTxt);if(!o){msg('Elegí un cliente de la lista.');return}if(!cur.renglones.length){msg('Agregá al menos un producto.');return}
     const id=cur.id||('p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6));const prev=PED.find(p=>p.id===id);
     const doc={cliente:o.c,cliTxt:o.t,fecha:cur.fecha||hoyISO(),bg:+cur.bg||0,renglones:cur.renglones.map(x=>({c:x.c,d:x.d||'',q:x.q,b:+x.b||0})),estado:'pendiente',por:(prev&&prev.por)||quien||'',creado:(prev&&prev.creado)||new Date().toISOString()};
-    t.disabled=true;try{await DB.doc('pedidos/'+id).set(doc);cur=nuevo();toast('Pedido guardado');render()}catch(e){t.disabled=false;msg('No se pudo guardar el pedido. Probá de nuevo.')}}
+    t.disabled=true;try{await DB.doc('pedidos/'+id).set(doc);cur=nuevo();DIC=null;toast('Pedido guardado');render()}catch(e){t.disabled=false;msg('No se pudo guardar el pedido. Probá de nuevo.')}}
   if(t.dataset.ed){const p=PED.find(x=>x.id===t.dataset.ed);if(p){cur={id:p.id,cliente:p.cliente,cliTxt:p.cliTxt||p.cliente,fecha:p.fecha,bg:p.bg||0,renglones:p.renglones.map(x=>({...x}))};render();window.scrollTo({top:$('v-pedido').offsetTop-80,behavior:'smooth'})}}
   if(t.dataset.del){if(t.dataset.ok!=='1'){t.dataset.ok='1';t.textContent='¿Borrar? Tocá de nuevo';return}try{await DB.doc('pedidos/'+t.dataset.del).delete();toast('Pedido borrado')}catch(e){toast('No se pudo borrar')}}
   const sel=()=>[...document.querySelectorAll('#v-pedido [data-sel]')].filter(c=>c.checked).map(c=>PED.find(p=>p.id===c.dataset.sel)).filter(Boolean);
@@ -209,6 +267,7 @@ document.addEventListener('click',async ev=>{const t=ev.target;if(!t.closest||!t
     for(const p of ps){const {id,...d}=p;try{await DB.doc('pedidos/'+id).set(Object.assign(d,{estado:'pasado',pasado:h}))}catch(e){}}toast('Marcados como pasados a Tango')}
 });
 (()=>{const st=document.createElement('style');st.textContent=`.pc-wrap{position:relative}.pc-res{position:absolute;left:0;top:calc(100% + 4px);z-index:30;width:min(1100px,92vw);max-height:60vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 30px #0003}
+.dicbox{background:var(--bg);border:1px dashed var(--line);border-radius:10px;padding:12px;margin:0 0 14px}.dicbox textarea{width:100%;margin-top:8px;font:inherit;font-size:15px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink)}.dic{margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}
 .pc-res table{width:100%;font-size:15px}.pc-res th{position:sticky;top:0;background:var(--bg);color:var(--ink)}.pc-res td{padding:9px 10px;cursor:pointer;vertical-align:top}.pc-res tr:hover td,.pc-res tr.on td{background:light-dark(#e6effa,#22385c)}
 @media(max-width:600px){.pc-res{width:92vw}}`;document.head.appendChild(st)})();
 window.PEDIDO={render};
