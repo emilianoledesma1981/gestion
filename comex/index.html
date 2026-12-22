@@ -169,6 +169,7 @@ if(window.RNL_CONFIG){open();$('gateCh').style.display='none'}else load();
    <a href="#resumen" data-v="resumen">Resumen anual</a>
    <a href="#minimos" data-v="minimos">Stock mínimo</a>
    <a href="#precios" data-v="precios">Precios y márgenes</a>
+   <a href="#pedido" data-v="pedido">🧾 Pedidos</a>
    <a href="#finanzas" data-v="finanzas">🔒 Control financiero</a>
    <a href="#ajustes" data-v="ajustes">⚙️ Ajustes</a>
   </div>
@@ -291,6 +292,7 @@ tfoot th{color:var(--ink);font-size:14px;font-weight:700;border-top:2px solid va
 </style>
 <section id="v-finanzas" hidden></section>
 <section id="v-ajustes" hidden></section>
+<section id="v-pedido" hidden></section>
 
 <section id="v-minimos" hidden>
  <p class="note mute">Cada producto con el tercio de las ventas de cada año y su promedio, que es el stock mínimo. Los que no vendieron en los tres años de referencia quedan con mínimo 0 y no generan aviso.</p>
@@ -330,6 +332,7 @@ th{background:light-dark(#f3f7fc,#1b2a46)}
 <script src="parser.js"></script>
 <script src="finanzas.js"></script>
 <script src="ajustes.js"></script>
+<script src="pedido.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -337,7 +340,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const fmt1=n=>(Math.round(n*10)/10).toLocaleString('es-AR');
 const fmt=n=>n==null?'–':Math.round(n).toLocaleString('es-AR');
 const KEY='cuadroComex.v3';
-let DB=null;const st={pm:false,linea:'Ortopedia',anio:0,q:'',ped:true,view:'alertas',orden:'falta'};
+let DB=null;window.COMEX_DB=()=>DB;const st={pm:false,linea:'Ortopedia',anio:0,q:'',ped:true,view:'alertas',orden:'falta'};
 function ordenar(rows,l,get){const fin=Math.min(st.anio,l.years[l.years.length-1]),iy=l.years.indexOf(fin),vt=it=>iy<0?0:(it.v[iy]||0),cmpN=(a,b)=>String(get(a).it.d).localeCompare(String(get(b).it.d),'es',{numeric:true,sensitivity:'base'});
   const f={falta:(a,b)=>get(b).c.falta-get(a).c.falta,az:cmpN,za:(a,b)=>cmpN(b,a),smas:(a,b)=>get(b).it.s-get(a).it.s,smenos:(a,b)=>get(a).it.s-get(b).it.s,vmas:(a,b)=>vt(get(b).it)-vt(get(a).it),vmenos:(a,b)=>vt(get(a).it)-vt(get(b).it)}[st.orden]||((a,b)=>get(b).c.falta-get(a).c.falta);
   return rows.sort((a,b)=>f(a,b)||cmpN(a,b))}
@@ -656,12 +659,12 @@ async function initPrecios(){
 function render(){
   if(!DB)return;
   document.querySelectorAll('.tabs a').forEach(a=>a.toggleAttribute('aria-current',a.dataset.v===st.view));
-  ['alertas','resumen','minimos','precios','finanzas','ajustes'].forEach(v=>$('v-'+v).hidden=v!==st.view);
-  const fin=st.view==='finanzas'||st.view==='ajustes';document.querySelector('.bar .ctl+.ctl').style.display=fin?'none':'';$('bUp').style.display=fin?'none':'';
+  ['alertas','resumen','minimos','precios','pedido','finanzas','ajustes'].forEach(v=>$('v-'+v).hidden=v!==st.view);
+  const fin=st.view==='finanzas'||st.view==='ajustes'||st.view==='pedido';document.querySelector('.bar .ctl+.ctl').style.display=fin?'none':'';$('bUp').style.display=fin?'none':'';
   $('ctrlBox').hidden=st.pm;$('pedBox').hidden=!st.pm;
-  kpis();({alertas:st.pm?rPedido:rAlertas,resumen:rResumen,minimos:rMinimos,precios:rPrecios,finanzas:()=>window.FIN&&FIN.render(),ajustes:()=>window.AJ&&AJ.render()})[st.view]();
+  kpis();({alertas:st.pm?rPedido:rAlertas,resumen:rResumen,minimos:rMinimos,precios:rPrecios,finanzas:()=>window.FIN&&FIN.render(),ajustes:()=>window.AJ&&AJ.render(),pedido:()=>window.PEDIDO&&PEDIDO.render()})[st.view]();
 }
-function route(){const h=location.hash.slice(1);st.pm=h==='pedido';st.view=['alertas','resumen','minimos','precios','finanzas','ajustes'].includes(h)?h:'alertas';if(window.AJ&&!AJ.ok(st.view))st.view=AJ.primera();render()}
+function route(){const h=location.hash.slice(1);st.pm=h==='pedido';st.view=['alertas','resumen','minimos','precios','pedido','finanzas','ajustes'].includes(h)?h:'alertas';if(window.AJ&&!AJ.ok(st.view))st.view=AJ.primera();render()}
 $('bNuevo').onclick=()=>{st.pm=true;render();window.scrollTo(0,0)};
 $('bVolver').onclick=()=>{st.pm=false;render();window.scrollTo(0,0)};
 function save(){try{localStorage.setItem(KEY+'.st',JSON.stringify({linea:st.linea,anio:st.anio,ped:st.ped,orden:st.orden}))}catch(e){}}
