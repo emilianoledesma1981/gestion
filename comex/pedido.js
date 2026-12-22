@@ -26,7 +26,7 @@ async function leerListas(bytes){
   const col=n=>{const ws=wb.Sheets[n];if(!ws)return [];return X.utils.sheet_to_json(ws,{header:1,raw:false,defval:''}).slice(1).map(r=>String(r[0]).trim()).filter(Boolean)};
   if(!wb.Sheets['Pedidos']||!wb.Sheets['Renglones'])throw new Error('Ese archivo no es la plantilla de Pedidos de Tango.');
   const talon=col('Af3e52916f40c4879a5beb6eff7224b');
-  return {cli:col('CLIENTE_VOUCHER_CODIGO_CLIENTE'),art:col('STA11_COD_STA11'),dep:col('STA22_COD_STA22'),talon};
+  return {cli:col('CLIENTE_VOUCHER_CODIGO_CLIENTE'),art:col('STA11_COD_STA11'),dep:col('STA22_COD_STA22'),talon,listas:col('GVA10_NRO_DE_LIS')};
 }
 async function cargarPlantilla(){
   try{const s=await DB.doc('sistema/plantilla_pedidos').get();if(!ex(s))return null;const m=s.data();let t='';
@@ -151,7 +151,7 @@ async function generar(peds){
   const talon=TPL.listas.talon[0]||'';const pr=[],rr=[];let n=2,m=2;
   peds.forEach((p,i)=>{const id=String(i+1);
     // El talonario no se envía: lo pone Tango según el perfil (si se manda, el perfil lo rechaza).
-    pr.push(fila(n++,[[0,id,'s'],[3,serial(p.fecha||hoyISO()),'n',15],[4,p.cliente,'s']]));
+    pr.push(fila(n++,[[0,id,'s'],[3,serial(p.fecha||hoyISO()),'n',15],[4,p.cliente,'s'],[7,p.lista||'',/^\d+$/.test(p.lista||'')?'n':'s']]));
     p.renglones.forEach((x,j)=>{const b=bonTot(x.b,p.bg);rr.push(fila(m++,[[0,id,'s'],[1,j+1,'n'],[2,x.c,'s'],[4,x.q,'n'],[5,x.q,'n'],[6,x.q,'n'],[8,b>0?b:'','n']]))});
   });
   for(const [hoja,rows,last] of [['Pedidos',pr,n-1],['Renglones',rr,m-1]]){
@@ -174,6 +174,7 @@ function render(){
    <div class="fin-grid">
     <label class="fin-f" style="grid-column:span 2"><span>Cliente (escribí código o nombre)</span><input id="pcCli" list="pcCliL" autocomplete="off" value="${esc(cur.cliTxt)}"></label>
     <label class="fin-f"><span>Fecha</span><input id="pcFecha" type="date" value="${esc(cur.fecha)}"></label>
+    <label class="fin-f"><span>Lista de precios</span><select id="pcLista"><option value="">La del cliente</option>${(TPL&&TPL.listas.listas||[]).map(l=>`<option value="${esc(l)}"${l===cur.lista?' selected':''}>Lista ${esc(l)}</option>`).join('')}</select></label>
    </div><datalist id="pcCliL"></datalist>
    <div class="fin-grid" style="align-items:end">
     <label class="fin-f" style="grid-column:span 2"><span>Producto (código o descripción)${ARTL.length?'':' — <b class="dn">cargá la lista de artículos para buscar por descripción</b>'}</span><div class="pc-wrap"><input id="pcArt" autocomplete="off" placeholder="Ej.: sonda 12, andador 965 bordo" aria-autocomplete="list" aria-controls="pcArtR"><div id="pcArtR" class="pc-res" role="listbox" hidden></div></div></label>
@@ -186,7 +187,7 @@ function render(){
    <p id="pcMsg" role="status" style="font-weight:500"></p>
    <div class="acts"><button type="button" class="btn-main" id="pcSave">${cur.id?'Guardar cambios':'Guardar pedido'}</button>${cur.id||cur.renglones.length||cur.cliTxt?'<button type="button" id="pcNew">Empezar otro</button>':''}</div></div>
   <div class="cons"><div class="grp" style="margin-top:0"><h2>Pendientes de pasar a Tango</h2><span class="mute">${pend.length} pedido${pend.length===1?'':'s'}</span></div>
-   ${pend.length?`<div class="scroll"><table class="stack"><thead><tr><th></th><th>Fecha</th><th>Cliente</th><th class="num">Productos</th><th class="num">Unidades</th><th>Cargó</th><th></th></tr></thead><tbody>${pend.map(p=>`<tr><td><input type="checkbox" data-sel="${esc(p.id)}" checked aria-label="Incluir"></td><td>${esc(p.fecha.split('-').reverse().join('/'))}</td><td>${esc(p.cliTxt||p.cliente)}</td><td class="num">${p.renglones.length}</td><td class="num">${p.renglones.reduce((a,x)=>a+x.q,0)}${p.bg?`<small>${p.bg}% s/total</small>`:''}</td><td>${esc(p.por||'')}</td><td style="white-space:nowrap"><button type="button" data-ed="${esc(p.id)}">Editar</button> <button type="button" class="linkb" data-del="${esc(p.id)}">Borrar</button></td></tr>`).join('')}</tbody></table></div>
+   ${pend.length?`<div class="scroll"><table class="stack"><thead><tr><th></th><th>Fecha</th><th>Cliente</th><th class="num">Productos</th><th class="num">Unidades</th><th>Cargó</th><th></th></tr></thead><tbody>${pend.map(p=>`<tr><td><input type="checkbox" data-sel="${esc(p.id)}" checked aria-label="Incluir"></td><td>${esc(p.fecha.split('-').reverse().join('/'))}</td><td>${esc(p.cliTxt||p.cliente)}${p.lista?`<small>Lista ${esc(p.lista)}</small>`:''}</td><td class="num">${p.renglones.length}</td><td class="num">${p.renglones.reduce((a,x)=>a+x.q,0)}${p.bg?`<small>${p.bg}% s/total</small>`:''}</td><td>${esc(p.por||'')}</td><td style="white-space:nowrap"><button type="button" data-ed="${esc(p.id)}">Editar</button> <button type="button" class="linkb" data-del="${esc(p.id)}">Borrar</button></td></tr>`).join('')}</tbody></table></div>
    <div class="acts"><button type="button" class="btn-main" id="pcXls"${TPL?'':' disabled'}>Descargar Excel para Tango</button><button type="button" id="pcOk">Ya los importé en Tango</button></div>
    <p class="mute" style="font-size:13px;margin:8px 0 0">En Tango: Ventas › Pedidos › Pedidos › <b>Apertura › Excel › Importar</b> y elegí el archivo descargado. Después tocá "Ya los importé en Tango" para sacarlos de esta lista.</p>`:'<div class="empty">Todavía no hay pedidos guardados. Cuando guardes uno, aparece acá con el botón para descargar el Excel para Tango.</div><div class="acts"><button type="button" class="btn-main" disabled>Descargar Excel para Tango</button></div>'}</div>
   ${hist.length?`<details class="cons"><summary class="linkb">Últimos pasados a Tango</summary><div class="scroll" style="margin-top:8px"><table class="stack"><thead><tr><th>Fecha</th><th>Cliente</th><th class="num">Productos</th><th>Pasado</th></tr></thead><tbody>${hist.map(p=>`<tr><td>${esc(p.fecha.split('-').reverse().join('/'))}</td><td>${esc(p.cliTxt||p.cliente)}</td><td class="num">${p.renglones.length}</td><td>${esc(p.pasado||'')}</td></tr>`).join('')}</tbody></table></div></details>`:''}
@@ -199,7 +200,7 @@ function render(){
    <p class="mute" style="font-size:13px;margin:8px 0 0">Solo el perfil Gestión puede actualizar estos datos.</p></div>`;
   armarListas();
 }
-const nuevo=()=>({id:null,cliente:'',cliTxt:'',fecha:hoyISO(),bg:0,renglones:[],dicTxt:''});
+const nuevo=()=>({id:null,cliente:'',cliTxt:'',fecha:hoyISO(),bg:0,lista:'',renglones:[],dicTxt:''});
 const msg=t=>{const m=$('pcMsg');if(m)m.textContent=t||''};
 async function iniciar(){
   cur=nuevo();
@@ -231,6 +232,7 @@ document.addEventListener('change',async ev=>{const t=ev.target;if(!t.closest||!
   if(t.dataset.b!=null){cur.renglones[+t.dataset.b].b=+t.value;return}
   if(DIC&&t.dataset.dsel!=null){DIC.lineas[+t.dataset.dsel].sel=+t.value;return}if(DIC&&t.dataset.db!=null){DIC.lineas[+t.dataset.db].b=+t.value;return}
   if(t.id==='pcBonG'){cur.bg=+t.value;render();return}
+  if(t.id==='pcLista'){cur.lista=t.value;return}
   if(t.id==='pcTplF'){const f=t.files[0];t.value='';if(!f)return;toast('Leyendo la plantilla…');try{await guardarPlantilla(f);toast('Plantilla de Tango cargada');render()}catch(e){toast(e&&e.message&&!/not_writer|invalid_argument/.test(e.message)?e.message:'No se pudo guardar (solo el perfil Gestión puede actualizarla)')}}
   if(t.id==='pcArtF'){const f=t.files[0];t.value='';if(!f)return;toast('Leyendo los artículos…');try{const n=await guardarArticulos(f);toast(`Listo: ${n} artículos con descripción`);render()}catch(e){toast(e&&e.message&&!/not_writer|invalid_argument/.test(e.message)?e.message:'No se pudo guardar (solo el perfil Gestión puede actualizarla)')}}
   if(t.id==='pcCliF'){const f=t.files[0];t.value='';if(!f)return;try{const n=await guardarClientes(f);toast(`Listo: ${n} clientes cargados`);render()}catch(e){toast(e&&e.message&&!/not_writer|invalid_argument/.test(e.message)?e.message:'No se pudo guardar (solo el perfil Gestión puede actualizarla)')}}});
@@ -249,9 +251,9 @@ document.addEventListener('click',async ev=>{const t=ev.target;if(!t.closest||!t
     if(pa){const q=Math.max(1,Math.round(+$('pcCant').value||1)),b=+$('pcBon').value||0;const ya=cur.renglones.find(x=>x.c===pa.c&&(x.b||0)===b);if(ya)ya.q+=q;else cur.renglones.push({c:pa.c,d:[pa.d,pa.a].filter(Boolean).join(' · ')||MAPA_DESC[pa.c]||'',q,b});PICK=null}
     const o=elegido(OPC_CLI,cur.cliTxt);if(!o){msg('Elegí un cliente de la lista.');return}if(!cur.renglones.length){msg('Agregá al menos un producto.');return}
     const id=cur.id||('p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6));const prev=PED.find(p=>p.id===id);
-    const doc={cliente:o.c,cliTxt:o.t,fecha:cur.fecha||hoyISO(),bg:+cur.bg||0,renglones:cur.renglones.map(x=>({c:x.c,d:x.d||'',q:x.q,b:+x.b||0})),estado:'pendiente',por:(prev&&prev.por)||quien||'',creado:(prev&&prev.creado)||new Date().toISOString()};
+    const doc={cliente:o.c,cliTxt:o.t,fecha:cur.fecha||hoyISO(),bg:+cur.bg||0,lista:cur.lista||'',renglones:cur.renglones.map(x=>({c:x.c,d:x.d||'',q:x.q,b:+x.b||0})),estado:'pendiente',por:(prev&&prev.por)||quien||'',creado:(prev&&prev.creado)||new Date().toISOString()};
     t.disabled=true;try{await DB.doc('pedidos/'+id).set(doc);cur=nuevo();DIC=null;toast('Pedido guardado');render()}catch(e){t.disabled=false;msg('No se pudo guardar el pedido. Probá de nuevo.')}}
-  if(t.dataset.ed){const p=PED.find(x=>x.id===t.dataset.ed);if(p){cur={id:p.id,cliente:p.cliente,cliTxt:p.cliTxt||p.cliente,fecha:p.fecha,bg:p.bg||0,renglones:p.renglones.map(x=>({...x}))};render();window.scrollTo({top:$('v-pedido').offsetTop-80,behavior:'smooth'})}}
+  if(t.dataset.ed){const p=PED.find(x=>x.id===t.dataset.ed);if(p){cur={id:p.id,cliente:p.cliente,cliTxt:p.cliTxt||p.cliente,fecha:p.fecha,bg:p.bg||0,lista:p.lista||'',renglones:p.renglones.map(x=>({...x}))};render();window.scrollTo({top:$('v-pedido').offsetTop-80,behavior:'smooth'})}}
   if(t.dataset.del){if(t.dataset.ok!=='1'){t.dataset.ok='1';t.textContent='¿Borrar? Tocá de nuevo';return}try{await DB.doc('pedidos/'+t.dataset.del).delete();toast('Pedido borrado')}catch(e){toast('No se pudo borrar')}}
   const sel=()=>[...document.querySelectorAll('#v-pedido [data-sel]')].filter(c=>c.checked).map(c=>PED.find(p=>p.id===c.dataset.sel)).filter(Boolean);
   if(t.id==='pcXls'){const ps=sel();if(!ps.length){toast('Marcá al menos un pedido');return}t.disabled=true;
