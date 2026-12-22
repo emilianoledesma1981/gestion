@@ -689,7 +689,7 @@ $('fUp').onchange=async e=>{
     const X=await loadXLSX();const wb=X.read(await f.arrayBuffer(),{type:'array'});
     const lin=CuadroParser.parseWorkbook(X,wb);
     if(!lin.length)throw new Error('sin solapas reconocibles');
-    DB={fuente:f.name+' (cargado '+new Date().toLocaleDateString('es-AR')+')',lineas:lin};
+    DB={fuente:f.name+' (cargado '+new Date().toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})+')',lineas:lin};
     try{localStorage.setItem(KEY+'.db',JSON.stringify(DB))}catch(e){}
     let comp=false;try{const db=await window.claude?.use?.('db');if(db){await db.doc('sistema/base').set(JSON.parse(JSON.stringify(DB)));comp=true}}catch(e){}
     st.linea='';initCtl();render();toast(`Listo: ${lin.length} líneas y ${lin.reduce((a,l)=>a+l.items.length,0)} productos`+(comp?' · actualizado para todos':' · solo en este navegador'));
@@ -705,6 +705,11 @@ $('fUp').onchange=async e=>{
   if(!DB){try{const r=await fetch('data.json');DB=await r.json()}catch(e){$('fuente').textContent='No se pudieron cargar los datos. Usá "Actualizar desde Excel".';return}}
   if(DB.lineas&&!DB.lineas.some(l=>l.linea===st.linea))st.linea='';
   $('cPed').checked=st.ped;initCtl();route();initPrecios();window.AJ&&AJ.init().then(route);
+  // Si alguien carga un Excel nuevo mientras la app está abierta, se actualiza sola.
+  try{const db=await window.claude?.use?.('db');if(db)db.doc('sistema/base').onSnapshot(sn=>{try{const ex=typeof sn.exists==='function'?sn.exists():sn.exists;if(!ex)return;const d=sn.data();
+    if(!d||!Array.isArray(d.lineas)||!d.lineas.length||d.fuente===DB.fuente)return;
+    DB=JSON.parse(JSON.stringify(d));try{localStorage.setItem(KEY+'.db',JSON.stringify(DB))}catch(e){}
+    if(!DB.lineas.some(l=>l.linea===st.linea))st.linea='';initCtl();render();toast('Se cargó un Excel nuevo: datos actualizados')}catch(e){}},()=>{})}catch(e){}
 })();
 }
 </script>
