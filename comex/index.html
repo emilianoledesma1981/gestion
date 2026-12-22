@@ -196,7 +196,7 @@ load();
  <div id="ctrlBox">
   <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between">
    <p class="note mute" id="regla"></p>
-   <span class="acts" style="margin:0"><button id="bCopy" type="button">Copiar lista</button><button id="bNuevo" type="button" class="btn-main">Preparar nuevo pedido</button></span>
+   <span class="acts" style="margin:0"><label style="display:flex;gap:6px;align-items:center;font-size:14px">Ordenar por <select id="sOrden" aria-label="Ordenar productos"><option value="falta">Más a cubrir</option><option value="az">Producto (A–Z)</option><option value="za">Producto (Z–A)</option><option value="smas">Mayor stock</option><option value="smenos">Menor stock</option><option value="vmas">Más vendidos (último año)</option><option value="vmenos">Menos vendidos (último año)</option></select></label><button id="bCopy" type="button">Copiar lista</button><button id="bNuevo" type="button" class="btn-main">Preparar nuevo pedido</button></span>
   </div>
   <div id="alertas"></div>
  </div>
@@ -333,7 +333,10 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const fmt1=n=>(Math.round(n*10)/10).toLocaleString('es-AR');
 const fmt=n=>n==null?'–':Math.round(n).toLocaleString('es-AR');
 const KEY='cuadroComex.v3';
-let DB=null;const st={pm:false,linea:'Ortopedia',anio:0,q:'',ped:true,view:'alertas'};
+let DB=null;const st={pm:false,linea:'Ortopedia',anio:0,q:'',ped:true,view:'alertas',orden:'falta'};
+function ordenar(rows,l,get){const fin=Math.min(st.anio,l.years[l.years.length-1]),iy=l.years.indexOf(fin),vt=it=>iy<0?0:(it.v[iy]||0),cmpN=(a,b)=>String(get(a).it.d).localeCompare(String(get(b).it.d),'es',{numeric:true,sensitivity:'base'});
+  const f={falta:(a,b)=>get(b).c.falta-get(a).c.falta,az:cmpN,za:(a,b)=>cmpN(b,a),smas:(a,b)=>get(b).it.s-get(a).it.s,smenos:(a,b)=>get(a).it.s-get(b).it.s,vmas:(a,b)=>vt(get(b).it)-vt(get(a).it),vmenos:(a,b)=>vt(get(a).it)-vt(get(b).it)}[st.orden]||((a,b)=>get(b).c.falta-get(a).c.falta);
+  return rows.sort((a,b)=>f(a,b)||cmpN(a,b))}
 
 function ventas3(l,it){ // ventas de los 3 años de referencia de esa línea
   const fin=Math.min(st.anio,l.years[l.years.length-1]);
@@ -371,7 +374,7 @@ function rAlertas(){
   $('regla').textContent=`Mínimo = se toma un tercio de las ventas de cada año (${st.anio-2}, ${st.anio-1} y ${st.anio}) y se promedian esos tres números (redondeado hacia arriba). Disponible = stock − comprometido${st.ped?' + pedidos en camino':''}. A cubrir = mínimo − disponible.`;
   let h='';
   lineas().forEach(l=>{
-    const rows=l.items.filter(match).map(it=>({it,c:calc(l,it)})).filter(x=>x.c.falta>0).sort((a,b)=>b.c.falta-a.c.falta);
+    const rows=l.items.filter(match).map(it=>({it,c:calc(l,it)})).filter(x=>x.c.falta>0);ordenar(rows,l,x=>x);
     if(!rows.length)return;
     const tot=rows.reduce((a,x)=>a+x.c.falta,0),fin=Math.min(st.anio,l.years[l.years.length-1]),y4=[fin-3,fin-2,fin-1,fin];
     const vy=(it,y)=>{const i=l.years.indexOf(y);return i<0?null:it.v[i]};
@@ -476,7 +479,7 @@ function totPed(){const r=pedRows().filter(x=>x.q>0);$('pTot').textContent=fmt(r
 function rPedido(){
   const rows=pedRows().filter(x=>match(x.it));let h='';
   [...new Set(rows.map(x=>x.l))].forEach(l=>{
-    const rs=rows.filter(x=>x.l===l).sort((a,b)=>b.c.falta-a.c.falta),fin=rs[0].fin;
+    const rs=ordenar(rows.filter(x=>x.l===l),l,x=>x),fin=rs[0].fin;
     h+=`<div class="grp"><h2>${esc(l.linea)}</h2><span class="mute">${rs.length} productos</span></div><div class="scroll"><table><thead><tr><th>Producto</th><th class="num">Stock</th><th class="num">Venta ${fin}</th><th class="num">Mínimo</th><th class="num">A cubrir</th><th class="num">Sugerido ×3</th><th class="num">A pedir</th></tr></thead><tbody>`+
     rs.map(x=>`<tr><td style="min-width:220px">${esc(x.it.d)}${x.it.a?'<small>'+esc(x.it.a)+'</small>':''}</td><td class="num">${fmt(x.it.s)}</td><td class="num">${fmt(x.vta)}</td><td class="num">${fmt(x.c.min)}</td><td class="num falt">${fmt(x.c.falta)}</td><td class="num">${fmt(x.sug)}</td><td class="num"><input class="qty${x.q!==x.sug?' edit':''}" type="number" min="0" step="1" inputmode="numeric" data-k="${esc(x.k)}" data-s="${x.sug}" value="${x.q}" aria-label="Cantidad a pedir"></td></tr>`).join('')+'</tbody></table></div>';
   });
@@ -655,7 +658,7 @@ function render(){
 function route(){const h=location.hash.slice(1);st.pm=h==='pedido';st.view=['alertas','resumen','minimos','precios','finanzas'].includes(h)?h:'alertas';render()}
 $('bNuevo').onclick=()=>{st.pm=true;render();window.scrollTo(0,0)};
 $('bVolver').onclick=()=>{st.pm=false;render();window.scrollTo(0,0)};
-function save(){try{localStorage.setItem(KEY+'.st',JSON.stringify({linea:st.linea,anio:st.anio,ped:st.ped}))}catch(e){}}
+function save(){try{localStorage.setItem(KEY+'.st',JSON.stringify({linea:st.linea,anio:st.anio,ped:st.ped,orden:st.orden}))}catch(e){}}
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',3200)}
 
 $('sLinea').onchange=e=>{st.linea=e.target.value;save();render()};
@@ -664,6 +667,7 @@ $('cPed').onchange=e=>{st.ped=e.target.checked;save();render()};
 let qt;$('q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{st.q=e.target.value.trim();render()},150)};
 window.addEventListener('hashchange',route);
 
+$('sOrden').onchange=e=>{st.orden=e.target.value;save();render()};
 $('bCopy').onclick=async()=>{
   const out=[['Línea','Código','Descripción','Desc. adicional','Mínimo','Disponible','A cubrir'].join('\t')];
   lineas().forEach(l=>l.items.filter(match).forEach(it=>{const c=calc(l,it);if(c.falta>0)out.push([l.linea,it.c,it.d,it.a,c.min,c.disp,c.falta].join('\t'))}));
@@ -688,6 +692,7 @@ $('fUp').onchange=async e=>{
 
 (async()=>{
   try{const s=JSON.parse(localStorage.getItem(KEY+'.st')||'{}');Object.assign(st,s)}catch(e){}
+  $('sOrden').value=st.orden||'falta';if(!$('sOrden').value)$('sOrden').value='falta',st.orden='falta';
   try{const d=localStorage.getItem(KEY+'.db');if(d)DB=JSON.parse(d)}catch(e){}
   if(!DB){try{const r=await fetch('data.json');DB=await r.json()}catch(e){$('fuente').textContent='No se pudieron cargar los datos. Usá "Actualizar desde Excel".';return}}
   if(DB.lineas&&!DB.lineas.some(l=>l.linea===st.linea))st.linea='';
