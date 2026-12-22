@@ -29,9 +29,10 @@
       const sb = await loadSb();
       const { data: { session } } = await sb.auth.getSession();
       if (!session) { location.href = PORTAL + '?volver=' + encodeURIComponent(location.pathname); return new Promise(() => {}); }
-      const { data: p } = await sb.from('permisos').select('rol').eq('user_id', session.user.id).eq('app', APP).maybeSingle();
+      let { data: p, error: pe } = await sb.from('permisos').select('rol,solapas').eq('user_id', session.user.id).eq('app', APP).maybeSingle();
+      if (pe) ({ data: p } = await sb.from('permisos').select('rol').eq('user_id', session.user.id).eq('app', APP).maybeSingle()); // antes de correr usuarios-v3.sql
       if (!p) { location.href = PORTAL + '?sinpermiso=' + APP; return new Promise(() => {}); }
-      return { sb, user: session.user, rol: p.rol };
+      return { sb, user: session.user, rol: p.rol, solapas: Array.isArray(p.solapas) ? p.solapas : null };
     })();
     return ctxP;
   }
@@ -140,6 +141,7 @@
     async canEdit() { return (await ctx()).rol === 'dueno'; },
     async can(what) { const c = await ctx(); return what === 'data.write' ? true : null; },
     async rol() { return (await ctx()).rol; },
+    async solapas() { return (await ctx()).solapas; }, // null = todas
     async name() { const u = (await ctx()).user; return (u.user_metadata && u.user_metadata.nombre) || u.email; },
   });
 
@@ -164,7 +166,23 @@
     return _fetch(input, init);
   };
 
-  const NS = { db: DB, user: USER, downloads: DOWNLOADS };
+  // Usuarios y permisos (solapa Ajustes). Solo existe en la web; en Claude use('admin') da null.
+  const rpc = async (fn, args) => {
+    const { sb } = await ctx();
+    const { data, error } = await sb.rpc(fn, args || {});
+    if (error) throw err(/does not exist|Could not find the function/i.test(error.message) ? 'falta_sql' : 'rechazado', error.message);
+    return data;
+  };
+  const ADMIN = freeze({
+    usuarios: () => rpc('rnl_usuarios'),
+    crear: (mail, pass, nombre, permisos) => rpc('rnl_crear_usuario', { p_mail: mail, p_pass: pass, p_nombre: nombre, p_permisos: permisos }),
+    guardar: (user, nombre, permisos) => rpc('rnl_guardar_permisos', { p_user: user, p_nombre: nombre, p_permisos: permisos }),
+    clave: (user, pass) => rpc('rnl_cambiar_clave', { p_user: user, p_pass: pass }),
+    borrar: user => rpc('rnl_borrar_usuario', { p_user: user }),
+    async yo() { return (await ctx()).user.id; },
+  });
+
+  const NS = { db: DB, user: USER, downloads: DOWNLOADS, admin: ADMIN };
   window.claude = freeze({
     async use(name) {
       if (!NS[name]) return null; // 'sample' (IA) y 'mcp' (Gmail) no existen fuera de Claude

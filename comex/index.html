@@ -169,6 +169,7 @@ load();
    <a href="#minimos" data-v="minimos">Stock mínimo</a>
    <a href="#precios" data-v="precios">Precios y márgenes</a>
    <a href="#finanzas" data-v="finanzas">🔒 Control financiero</a>
+   <a href="#ajustes" data-v="ajustes">⚙️ Ajustes</a>
   </div>
   <span class="grow"></span>
   <button id="bUp" type="button">Actualizar desde Excel</button>
@@ -288,6 +289,7 @@ load();
 tfoot th{color:var(--ink);font-size:14px;font-weight:700;border-top:2px solid var(--ink)}
 </style>
 <section id="v-finanzas" hidden></section>
+<section id="v-ajustes" hidden></section>
 
 <section id="v-minimos" hidden>
  <p class="note mute">Cada producto con el tercio de las ventas de cada año y su promedio, que es el stock mínimo. Los que no vendieron en los tres años de referencia quedan con mínimo 0 y no generan aviso.</p>
@@ -326,6 +328,7 @@ th{background:light-dark(#f3f7fc,#1b2a46)}
 
 <script src="parser.js"></script>
 <script src="finanzas.js"></script>
+<script src="ajustes.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -650,12 +653,12 @@ async function initPrecios(){
 function render(){
   if(!DB)return;
   document.querySelectorAll('.tabs a').forEach(a=>a.toggleAttribute('aria-current',a.dataset.v===st.view));
-  ['alertas','resumen','minimos','precios','finanzas'].forEach(v=>$('v-'+v).hidden=v!==st.view);
-  const fin=st.view==='finanzas';document.querySelector('.bar .ctl+.ctl').style.display=fin?'none':'';$('bUp').style.display=fin?'none':'';
+  ['alertas','resumen','minimos','precios','finanzas','ajustes'].forEach(v=>$('v-'+v).hidden=v!==st.view);
+  const fin=st.view==='finanzas'||st.view==='ajustes';document.querySelector('.bar .ctl+.ctl').style.display=fin?'none':'';$('bUp').style.display=fin?'none':'';
   $('ctrlBox').hidden=st.pm;$('pedBox').hidden=!st.pm;
-  kpis();({alertas:st.pm?rPedido:rAlertas,resumen:rResumen,minimos:rMinimos,precios:rPrecios,finanzas:()=>window.FIN&&FIN.render()})[st.view]();
+  kpis();({alertas:st.pm?rPedido:rAlertas,resumen:rResumen,minimos:rMinimos,precios:rPrecios,finanzas:()=>window.FIN&&FIN.render(),ajustes:()=>window.AJ&&AJ.render()})[st.view]();
 }
-function route(){const h=location.hash.slice(1);st.pm=h==='pedido';st.view=['alertas','resumen','minimos','precios','finanzas'].includes(h)?h:'alertas';render()}
+function route(){const h=location.hash.slice(1);st.pm=h==='pedido';st.view=['alertas','resumen','minimos','precios','finanzas','ajustes'].includes(h)?h:'alertas';if(window.AJ&&!AJ.ok(st.view))st.view=AJ.primera();render()}
 $('bNuevo').onclick=()=>{st.pm=true;render();window.scrollTo(0,0)};
 $('bVolver').onclick=()=>{st.pm=false;render();window.scrollTo(0,0)};
 function save(){try{localStorage.setItem(KEY+'.st',JSON.stringify({linea:st.linea,anio:st.anio,ped:st.ped,orden:st.orden}))}catch(e){}}
@@ -696,7 +699,7 @@ $('fUp').onchange=async e=>{
   try{const d=localStorage.getItem(KEY+'.db');if(d)DB=JSON.parse(d)}catch(e){}
   if(!DB){try{const r=await fetch('data.json');DB=await r.json()}catch(e){$('fuente').textContent='No se pudieron cargar los datos. Usá "Actualizar desde Excel".';return}}
   if(DB.lineas&&!DB.lineas.some(l=>l.linea===st.linea))st.linea='';
-  $('cPed').checked=st.ped;initCtl();route();initPrecios();
+  $('cPed').checked=st.ped;initCtl();route();initPrecios();window.AJ&&AJ.init().then(route);
 })();
 }
 </script>

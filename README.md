@@ -17,6 +17,10 @@ Apps internas de R.N. Ledesma, fuera de Claude.
 - `equipo`: usa la app y carga datos.
 - `lectura`: solo mira.
 
+## Usuarios y permisos
+- Se administran desde el Cuadro Comex, solapa **Ajustes** (solo perfil Gestión): crear usuario con nombre, mail y contraseña, elegir perfil por app y qué solapas del Comex ve.
+- Requiere correr una vez `supabase/usuarios-v3.sql` en Supabase > SQL Editor.
+
 ## Fuera de Claude no funcionan
 - Comex: preguntas libres de "Consultar estadísticas" (IA) y "Crear borrador en Gmail". Las consultas rápidas y la descarga de Excel sí.
 
