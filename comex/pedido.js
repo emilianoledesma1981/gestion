@@ -200,7 +200,7 @@ function render(){
    <p class="mute" style="font-size:13px;margin:8px 0 0">Solo el perfil Gestión puede actualizar estos datos.</p></div>`;
   armarListas();
 }
-const nuevo=()=>({id:null,cliente:'',cliTxt:'',fecha:hoyISO(),bg:0,lista:'',renglones:[],dicTxt:''});
+const nuevo=()=>({id:null,cliente:'',cliTxt:'',fecha:hoyISO(),bg:0,lista:'4',renglones:[],dicTxt:''});
 const msg=t=>{const m=$('pcMsg');if(m)m.textContent=t||''};
 async function iniciar(){
   cur=nuevo();
