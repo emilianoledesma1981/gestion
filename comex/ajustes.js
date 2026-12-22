@@ -3,7 +3,7 @@
 (()=>{
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const TABS=[['pedido','Pedidos'],['alertas','Reposición'],['resumen','Resumen anual'],['minimos','Stock mínimo'],['precios','Precios y márgenes'],['finanzas','Control financiero']];
+const TABS=[['pedido','Pedidos de venta'],['alertas','Reposición'],['resumen','Resumen anual'],['minimos','Stock mínimo'],['precios','Precios y márgenes'],['finanzas','Control financiero']];
 const ROL={dueno:'Gestión (todo)',admin:'Administración',ventas:'Ventas'};
 const slug=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'');
 let A=null,ME=null,LIST=[],ed=null,pw=null,ready=null,listo=false;
