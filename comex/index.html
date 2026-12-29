@@ -170,6 +170,7 @@ if(window.RNL_CONFIG){open();$('gateCh').style.display='none'}else load();
    <a href="#resumen" data-v="resumen">Resumen anual</a>
    <a href="#minimos" data-v="minimos">Stock mínimo</a>
    <a href="#precios" data-v="precios">Precios y márgenes</a>
+   <a href="#lista" data-v="lista">Lista de precios</a>
    <a href="#finanzas" data-v="finanzas">🔒 Control financiero</a>
    <a href="#ajustes" data-v="ajustes">⚙️ Ajustes</a>
   </div>
@@ -294,6 +295,17 @@ tfoot th{color:var(--ink);font-size:14px;font-weight:700;border-top:2px solid va
 <section id="v-ajustes" hidden></section>
 <section id="v-pedido" hidden></section>
 
+<style>
+.th{width:64px;height:48px;object-fit:contain;background:#fff;border-radius:4px;display:block}
+.lpc{white-space:nowrap;font-weight:500}.nuevo{display:inline-block;font-size:12px;background:var(--brick);color:#fff;border-radius:99px;padding:1px 7px;margin-left:6px;vertical-align:middle}
+</style>
+<section id="v-lista" hidden>
+ <div class="pbar"><span><b id="lpCnt">0</b> <span class="mute" id="lpTit">artículos</span></span>
+  <span class="acts" style="margin:0"><select id="lpMarca" aria-label="Marca"></select><button type="button" class="btn-main" id="lpPdf">Descargar PDF para clientes</button></span></div>
+ <p class="mute" id="lpMsg" role="status" style="font-size:14px;margin:-6px 0 12px"></p>
+ <div id="lista"></div>
+</section>
+
 <section id="v-minimos" hidden>
  <p class="note mute">Cada producto con el tercio de las ventas de cada año y su promedio, que es el stock mínimo. Los que no vendieron en los tres años de referencia quedan con mínimo 0 y no generan aviso.</p>
  <div id="minimos"></div>
@@ -329,10 +341,10 @@ th{background:light-dark(#f3f7fc,#1b2a46)}
 
 <div id="toast" role="status" style="position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;display:none;z-index:9"></div>
 
-<script src="parser.js?v=1797969859"></script>
-<script src="finanzas.js?v=1797969859"></script>
-<script src="ajustes.js?v=1797969859"></script>
-<script src="pedido.js?v=1797969859"></script>
+<script src="parser.js?v=1798556764"></script>
+<script src="finanzas.js?v=1798556764"></script>
+<script src="ajustes.js?v=1798556764"></script>
+<script src="pedido.js?v=1798556764"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -579,9 +591,55 @@ function rProvs(){
     ps.map(n=>{const c=costo(n,1);return `<tr><td><input data-ren="${esc(n)}" value="${esc(n)}" style="min-width:150px" aria-label="Nombre del proveedor"></td>${['flete','seguro','der','tasa','desp','otros'].map(k=>f(n,k)).join('')}<td class="num" data-coef="${esc(n)}">× ${c.usd.toFixed(3)}</td><td><button type="button" class="linkb" data-del="${esc(n)}">Quitar</button></td></tr>`}).join('')+'</tbody></table></div>'
     :'<p class="mute" style="margin:0">Todavía no hay proveedores. Agregá el primero.</p>';
 }
+// ---- Lista de precios (PDF de diciembre 2026) ----
+let LP=null,LPIDX=null;const NK=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+function lpIndex(){LPIDX={code:new Map(),first:new Map()};LP.items.forEach(p=>{const k=NK(p.c);if(k.length>=3){if(!LPIDX.code.has(k))LPIDX.code.set(k,[]);LPIDX.code.get(k).push(p)}
+  const f=NK(String(p.c).split(/\s+/)[0]);if(f.length>=4)LPIDX.first.set(f,LPIDX.first.has(f)?null:p)})}
+const lpCache=new WeakMap();
+function lpFind(it){
+  if(!LP)return null;if(lpCache.has(it))return lpCache.get(it);
+  const toks=(it.a+' '+it.d).split(/[\s\-\/.]+/).filter(Boolean),cand=[NK(it.c)];
+  for(let i=0;i<toks.length;i++){let x='';for(let j=i;j<Math.min(i+3,toks.length);j++){x+=NK(toks[j]);cand.push(x)}}
+  const words=new Set((it.d+' '+it.a).toUpperCase().split(/[^A-ZÁÉÍÓÚÑ0-9]+/).filter(w=>w.length>2));
+  const sc=p=>p.d.toUpperCase().split(/[^A-ZÁÉÍÓÚÑ0-9]+/).filter(w=>words.has(w)).length;
+  let best=null;
+  for(const c of cand){const arr=LPIDX.code.get(c);if(arr&&(!best||NK(arr[0].c).length>NK(best.c).length))best=arr.length>1?arr.slice().sort((a,b)=>sc(b)-sc(a))[0]:arr[0]}
+  if(!best)for(const c of cand){const p=LPIDX.first.get(c);if(p&&!LPIDX.code.has(c)){best=p;break}}
+  lpCache.set(it,best);return best;
+}
+const lpStock=()=>{const m=new Map();DB.lineas.forEach(l=>l.items.forEach(it=>{const p=lpFind(it);if(p)m.set(p.id,(m.get(p.id)||0)+it.s)}));return m};
+const imgTag=p=>p&&p.b&&/^[A-Za-z0-9+/=]+$/.test(p.b)?`<img class="th" src="data:image/jpeg;base64,${p.b}" alt="" loading="lazy">`:'';
+function rLista(){
+  if(!LP){$('lista').innerHTML='<div class="empty">Cargando la lista de precios…</div>';return}
+  const mk=[...new Set(LP.items.map(p=>p.m).filter(Boolean))].sort();
+  const sel=$('lpMarca'),cur=sel.value;sel.innerHTML='<option value="">Todas las marcas</option>'+mk.map(m=>`<option${m===cur?' selected':''}>${esc(m)}</option>`).join('');
+  const q=(st.q||'').toLowerCase(),stk=lpStock();
+  const rows=LP.items.filter(p=>(!sel.value||p.m===sel.value)&&(!q||(p.c+' '+p.d+' '+p.m).toLowerCase().includes(q)));
+  $('lpCnt').textContent=fmt(rows.length);$('lpTit').textContent='artículos · '+LP.titulo+' · precios sin IVA';
+  $('lista').innerHTML=rows.length?`<div class="scroll"><table><thead><tr><th>Foto</th><th>Código</th><th>Producto</th><th>Marca</th><th class="num">Distribuidor</th><th class="num">Sugerido público</th><th class="num">IVA</th><th class="num">Stock</th></tr></thead><tbody>`+
+    rows.map(p=>`<tr><td>${imgTag(p)}</td><td class="lpc">${p.c?esc(p.c):'<span class="mute">sin código</span>'}</td><td style="min-width:240px">${esc(p.d)}${p.n?'<span class="nuevo">Nuevo</span>':''}</td><td>${esc(p.m)}</td><td class="num"><b>${money(p.pd)}</b></td><td class="num">${p.ps!=null?money(p.ps):'–'}</td><td class="num">${esc(p.iva)}%</td><td class="num">${stk.has(p.id)?fmt(stk.get(p.id)):'<span class="mute">–</span>'}</td></tr>`).join('')+'</tbody></table></div>'
+    :'<div class="empty">No hay artículos con esa búsqueda.</div>';
+}
+$('lpMarca').onchange=()=>rLista();
+$('lpPdf').onclick=async()=>{
+  const m=$('lpMsg'),b=$('lpPdf');b.disabled=true;m.textContent='Preparando el PDF…';
+  try{
+    const dl=await window.claude?.use?.('downloads');
+    const r=await fetch('Lista de precios importados diciembre 2026.pdf');if(!r.ok)throw {code:'fetch'};
+    const blob=await r.blob(),fn='Lista de precios RNLedesma diciembre 2026.pdf';
+    if(dl){await dl.save({filename:fn,data:blob})}
+    else{const f=new File([blob],fn,{type:'application/pdf'});
+      if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:fn})}
+      else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fn;document.body.appendChild(a);a.click();a.remove()}}
+    m.textContent='Listo. En el celular se abre la opción de compartir: elegí WhatsApp, Mail o Guardar.';
+  }catch(e){m.textContent=e&&(e.code==='declined'||e.name==='AbortError')?'Descarga cancelada.':e&&e.code==='host_unavailable'?'Este teléfono no permite guardar desde aquí. Probá desde el navegador o la computadora.':'No se pudo descargar el PDF. Probá de nuevo.'}
+  finally{b.disabled=false}
+};
+fetch('precios.json').then(r=>r.json()).then(j=>{LP=j;lpIndex();if(st.view==='lista'||st.view==='precios')render()}).catch(()=>{$('lista').innerHTML='<div class="empty">No se pudo cargar la lista de precios.</div>'});
+
 function filaPrecio(l,it){
-  const d=(PRE.lin[slug(l.linea)]||{})[ikey(it)]||{};const fob=n0(d.f),v=n0(d.v),c=costo(d.p,fob);
-  const m=v>0&&fob>0?(v-c.ars)/v:null;return {d,fob,v,c,m};
+  const d=(PRE.lin[slug(l.linea)]||{})[ikey(it)]||{},lp=lpFind(it);const fob=n0(d.f),v=d.v!=null&&d.v!==''?n0(d.v):(lp?lp.pd:0),c=costo(d.p,fob);
+  const m=v>0&&fob>0?(v-c.ars)/v:null;return {d,fob,v,c,m,lp};
 }
 function rPreciosRows(){
   const ps=Object.keys(PRE.cfg.prov);let h='',nC=0,sM=0;
@@ -590,11 +648,11 @@ function rPreciosRows(){
     rows.forEach(x=>{if(x.m!=null){nC++;sM+=x.m}});
     if(!rows.length)return;
     h+=`<div class="grp"><h2>${esc(l.linea)}</h2><span class="mute">${rows.length} productos</span></div><div class="scroll"><table><thead><tr><th>Producto</th><th>Proveedor</th><th class="num">FOB US$</th><th class="num">Costo final $</th><th class="num">Precio mayorista $</th><th class="num">Margen</th></tr></thead><tbody>`+
-    rows.map(x=>{const k=esc(slug(l.linea)+'¦'+ikey(x.it));return `<tr data-row="${k}"><td style="min-width:220px">${esc(x.it.d)}${x.it.a?'<small>'+esc(x.it.a)+'</small>':''}<button type="button" class="linkb" data-ver="${k}">Ver desglose</button></td>
+    rows.map(x=>{const k=esc(slug(l.linea)+'¦'+ikey(x.it));return `<tr data-row="${k}"><td style="min-width:240px"><div style="display:flex;gap:10px;align-items:flex-start">${imgTag(x.lp)}<div>${esc(x.it.d)}${x.it.a?'<small>'+esc(x.it.a)+'</small>':''}<button type="button" class="linkb" data-ver="${k}">Ver desglose</button></div></div></td>
       <td><select class="psel" data-k="${k}" data-f="p" aria-label="Proveedor"><option value="">—</option>${ps.map(p=>`<option${p===x.d.p?' selected':''}>${esc(p)}</option>`).join('')}</select></td>
       <td class="num"><input class="pin" type="number" min="0" step="0.01" inputmode="decimal" data-k="${k}" data-f="f" value="${x.d.f??''}" aria-label="FOB en dólares"></td>
       <td class="num" data-c="ars">${x.fob>0?money(x.c.ars):'–'}</td>
-      <td class="num"><input class="pin" type="number" min="0" step="0.01" inputmode="decimal" data-k="${k}" data-f="v" value="${x.d.v??''}" aria-label="Precio mayorista"></td>
+      <td class="num"><input class="pin" type="number" min="0" step="0.01" inputmode="decimal" data-k="${k}" data-f="v" value="${x.d.v??''}" placeholder="${x.lp?(Math.round(x.lp.pd*100)/100):''}" aria-label="Precio mayorista">${x.lp&&(x.d.v==null||x.d.v==='')?'<small>de la lista</small>':''}</td>
       <td class="num" data-c="m">${x.m==null?'–':`<span class="${x.m<0?'mneg':'mpos'}">${(x.m*100).toFixed(1)}%</span>`}</td></tr>`}).join('')+'</tbody></table></div>';
   });
   $('precios').innerHTML=h||'<div class="empty">No hay productos con estos filtros.</div>';
@@ -659,12 +717,12 @@ async function initPrecios(){
 function render(){
   if(!DB)return;
   document.querySelectorAll('.tabs a').forEach(a=>a.toggleAttribute('aria-current',a.dataset.v===st.view));
-  ['alertas','resumen','minimos','precios','pedido','finanzas','ajustes'].forEach(v=>$('v-'+v).hidden=v!==st.view);
+  ['alertas','resumen','minimos','precios','lista','pedido','finanzas','ajustes'].forEach(v=>$('v-'+v).hidden=v!==st.view);
   const fin=st.view==='finanzas'||st.view==='ajustes'||st.view==='pedido';document.querySelector('.bar .ctl+.ctl').style.display=fin?'none':'';$('bUp').style.display=fin?'none':'';
   $('ctrlBox').hidden=st.pm;$('pedBox').hidden=!st.pm;
-  kpis();({alertas:st.pm?rPedido:rAlertas,resumen:rResumen,minimos:rMinimos,precios:rPrecios,finanzas:()=>window.FIN&&FIN.render(),ajustes:()=>window.AJ&&AJ.render(),pedido:()=>window.PEDIDO&&PEDIDO.render()})[st.view]();
+  kpis();({alertas:st.pm?rPedido:rAlertas,resumen:rResumen,minimos:rMinimos,precios:rPrecios,lista:rLista,finanzas:()=>window.FIN&&FIN.render(),ajustes:()=>window.AJ&&AJ.render(),pedido:()=>window.PEDIDO&&PEDIDO.render()})[st.view]();
 }
-function route(){const h=location.hash.slice(1);st.pm=h==='pedido';st.view=['alertas','resumen','minimos','precios','pedido','finanzas','ajustes'].includes(h)?h:'alertas';if(window.AJ&&!AJ.ok(st.view))st.view=AJ.primera();render()}
+function route(){const h=location.hash.slice(1);st.pm=h==='pedido';st.view=['alertas','resumen','minimos','precios','lista','pedido','finanzas','ajustes'].includes(h)?h:'alertas';if(window.AJ&&!AJ.ok(st.view))st.view=AJ.primera();render()}
 $('bNuevo').onclick=()=>{st.pm=true;render();window.scrollTo(0,0)};
 $('bVolver').onclick=()=>{st.pm=false;render();window.scrollTo(0,0)};
 function save(){try{localStorage.setItem(KEY+'.st',JSON.stringify({linea:st.linea,anio:st.anio,ped:st.ped,orden:st.orden}))}catch(e){}}

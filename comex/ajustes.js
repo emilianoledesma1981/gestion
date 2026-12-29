@@ -15,7 +15,7 @@ async function cargarPermisos(){
   if(u&&u.solapas){try{PERM={own:!!(await u.isOwner()),sol:await u.solapas()}}catch(e){}}
   listo=true;
 }
-const ok=v=>v==='ajustes'?PERM.own:(PERM.own||!PERM.sol||PERM.sol.includes(v));
+const ok=v=>v==='ajustes'?PERM.own:(v==='lista'||PERM.own||!PERM.sol||PERM.sol.includes(v)); // la lista de precios la ven todos
 function aplicarTabs(){document.querySelectorAll('.tabs a[data-v]').forEach(a=>a.hidden=!ok(a.dataset.v))}
 function primera(){const t=TABS.find(([v])=>ok(v));return t?t[0]:'alertas'}
 
